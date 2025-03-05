@@ -1,0 +1,108 @@
+'use client';
+
+import {SidebarProvider, useSidebar} from "@/components/ui/sidebar";
+import { AppSidebar } from "@/components/app-sidebar";
+import { ProjectHeader } from "@/components/project-header";
+import { TasksList } from "@/components/tasks-list";
+import { Task } from "@/components/task";
+import { Button } from "@/components/ui/button";
+import { Plus } from "lucide-react";
+import { TaskProvider, useTask } from "@/contexts/TaskContext";
+import * as React from "react";
+import { cn } from "@/lib/utils";
+
+export function MainLayout() {
+  return (
+    <SidebarProvider>
+      <TaskProvider>
+        <div className="flex h-screen w-full overflow-hidden bg-neutral-950">
+          <div className="flex-none">
+            <AppSidebar />
+          </div>
+          <MainContent className="flex-1 min-w-0 overflow-auto" />
+        </div>
+      </TaskProvider>
+    </SidebarProvider>
+  );
+}
+
+function MainContent({ className }: { className?: string }) {
+  const { addTask, tasks, selectedTaskId } = useTask();
+  const taskRefs = React.useRef<{ [key: string]: HTMLDivElement | null }>({});
+  const tasksContainerRef = React.useRef<HTMLDivElement>(null);
+  const { state } = useSidebar();
+
+  // Handle ref callback
+  const setTaskRef = React.useCallback((el: HTMLDivElement | null, taskId: string) => {
+    if (taskRefs.current) {
+      taskRefs.current[taskId] = el;
+    }
+  }, []);
+
+  // Scroll to selected task
+  React.useEffect(() => {
+    if (selectedTaskId && taskRefs.current[selectedTaskId] && tasksContainerRef.current) {
+      const container = tasksContainerRef.current;
+      const element = taskRefs.current[selectedTaskId];
+      const elementRect = element.getBoundingClientRect();
+      const containerRect = container.getBoundingClientRect();
+      
+      container.scrollTo({
+        top: element.offsetTop - containerRect.height / 2 + elementRect.height / 2,
+        behavior: 'smooth'
+      });
+    }
+  }, [selectedTaskId]);
+
+  return (
+    <div className={cn(
+      "flex flex-col min-h-0 relative",
+      "transition-all duration-300 ease-in-out",
+      state === "collapsed" && "pl-0",
+      className
+    )}>
+      <ProjectHeader className="flex-shrink-0" />
+      <div className="flex-1 flex min-h-0 bg-neutral-900 rounded-tl-xl border-l border-t border-border">
+        <TasksList className="flex-shrink-0" />
+        <div className="flex-1 flex flex-col min-h-0 relative overflow-hidden">
+          <div 
+            ref={tasksContainerRef}
+            className="flex-1 overflow-y-auto custom-scrollbar min-h-0"
+          >
+            <div className="p-4 md:p-8 pb-24">
+              {tasks.map((task, index) => (
+                <React.Fragment key={task.id}>
+                  <div 
+                    ref={(el) => setTaskRef(el, task.id)}
+                    className={cn(
+                      "rounded-lg transition-colors",
+                      selectedTaskId === task.id && "bg-neutral-800/50 shadow-lg"
+                    )}
+                  >
+                    <Task taskId={task.id} />
+                  </div>
+                  {index < tasks.length - 1 && (
+                    <div className="bg-neutral-700/50 h-0.5 w-full" />
+                  )}
+                </React.Fragment>
+              ))}
+            </div>
+          </div>
+          <div className="absolute bottom-0 left-0 right-0 py-4 md:py-6 bg-gradient-to-t from-neutral-900 to-transparent">
+            <div className="flex justify-center px-4">
+              <Button 
+                variant="default" 
+                size="lg"
+                className="shadow-lg hover:shadow-xl transition-shadow bg-neutral-800 text-foreground hover:bg-neutral-700/70 rounded-full w-full md:w-auto"
+                onClick={() => addTask("inbox")}
+              >
+                <Plus className="h-5 w-5 mr-2" />
+                Add new task
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+} 
