@@ -8,20 +8,35 @@
     "devUrl": "http://localhost:3000"
   },
   "app": {
-    "security": {
-      "csp": null
-    },
+    "macOSPrivateApi": true,
     "windows": [
       {
         "fullscreen": false,
         "height": 800,
-        "resizable": true,
+        "minHeight": 600,
         "title": "Dockly",
         "width": 1200,
+        "minWidth": 800,
         "visible": true,
-        "decorations": true,
-        "transparent": false,
-        "focus": true
+        "decorations": false,
+        "transparent": true,
+        "titleBarStyle": "Transparent",
+        "hiddenTitle": true,
+        "maximizable": true,
+        "minimizable": true,
+        "resizable": true,
+        "label": "main",
+        "focus": true,
+        "shadow": true
+      },
+      {
+        "width": 1200,
+        "height": 800,
+        "transparent": true,
+        "url": "splashscreen.html",
+        "label": "splashscreen",
+        "center": true,
+        "decorations": false
       }
     ]
   },

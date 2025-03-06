@@ -10,19 +10,32 @@ import { Plus } from "lucide-react";
 import { TaskProvider, useTask } from "@/contexts/TaskContext";
 import * as React from "react";
 import { cn } from "@/lib/utils";
+import { WindowControls } from "./window-controls";
 
 export function MainLayout() {
   return (
     <SidebarProvider>
       <TaskProvider>
-        <div className="flex h-screen w-full overflow-hidden bg-neutral-950">
-          <div className="flex-none">
-            <AppSidebar />
-          </div>
-          <MainContent className="flex-1 min-w-0 overflow-auto" />
-        </div>
+        <MainLayoutContent />
       </TaskProvider>
     </SidebarProvider>
+  );
+}
+
+function MainLayoutContent() {
+  const { state } = useSidebar();
+  
+  return (
+    <div className="fixed inset-0 flex w-full bg-neutral-950 window-rounding">
+      <WindowControls />
+      <div className={cn(
+        "md:flex-none md:relative h-full",
+        state === "collapsed" && "md:w-0"
+      )}>
+        <AppSidebar/>
+      </div>
+      <MainContent className="flex-1 min-w-0" />
+    </div>
   );
 }
 
@@ -56,18 +69,18 @@ function MainContent({ className }: { className?: string }) {
 
   return (
     <div className={cn(
-      "flex flex-col min-h-0 relative",
+      "flex flex-col h-full",
       "transition-all duration-300 ease-in-out",
       state === "collapsed" && "pl-0",
       className
     )}>
       <ProjectHeader className="flex-shrink-0" />
       <div className="flex-1 flex min-h-0 bg-neutral-900 rounded-tl-xl border-l border-t border-border">
-        <TasksList className="flex-shrink-0" />
-        <div className="flex-1 flex flex-col min-h-0 relative overflow-hidden">
+        <TasksList className="flex-shrink-0 h-full overflow-y-auto custom-scrollbar" />
+        <div className="flex-1 flex flex-col min-h-0 relative">
           <div 
             ref={tasksContainerRef}
-            className="flex-1 overflow-y-auto custom-scrollbar min-h-0"
+            className="flex-1 overflow-y-auto custom-scrollbar"
           >
             <div className="p-4 md:p-8 pb-24">
               {tasks.map((task, index) => (

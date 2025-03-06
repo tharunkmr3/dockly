@@ -8,6 +8,14 @@ const inter = Inter({ subsets: ["latin"] });
 export const metadata: Metadata = {
   title: "DesignDock",
   description: "Your all-in-one design workspace",
+  icons: {
+    icon: [
+      {
+        url: "/dockly-app-icon.svg",
+        type: "image/svg+xml",
+      }
+    ]
+  }
 };
 
 export default function RootLayout() {

@@ -1,8 +1,9 @@
 /** @type {import('next').NextConfig} */
 const config = {
   reactStrictMode: true,
+  output: 'export',  // Required for Tauri static exports
   images: {
-    domains: ['images.unsplash.com'],
+    domains: ['images.unsplash.com', 'api.iconify.design'],
     unoptimized: true
   },
   experimental: {
@@ -27,17 +28,17 @@ const config = {
     position: "bottom-right"
   },
   webpack: (config) => {
-    // Enable legacy peer dependencies
     config.resolve = {
       ...config.resolve,
       extensionAlias: {
         '.js': ['.js', '.ts', '.tsx']
       },
-      fallback: {
-        ...config.resolve?.fallback,
-        '@tauri-apps/api': false,
+      alias: {
+        ...config.resolve?.alias,
+        '@tauri-apps/api': '@tauri-apps/api',
+        'react-server-dom-webpack/client': 'next/dist/compiled/react-server-dom-webpack/client'
       }
-    }
+    };
 
     // Handle ESM modules
     config.module.rules.push({

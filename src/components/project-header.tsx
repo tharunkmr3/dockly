@@ -31,10 +31,10 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
     return (
         <header className={cn(
           "flex w-full py-2 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-[[data-collapsible=icon]]/sidebar-wrapper:h-12 sticky top-0 z-10 bg-neutral-950",
-          "transition-all duration-200",
-          state === "collapsed" && "pl-0",
+          "transition-all duration-200 titlebar",
+          state === "collapsed" && "pl-16",
           className
-        )}>
+        )} id="titlebar">
           <div className="flex items-center justify-between gap-4 px-3 w-full">
             <div className="flex items-center gap-4">
               <SidebarInset><SidebarTrigger/><div className='w-[1px] h-4 bg-gray-700'></div></SidebarInset>

@@ -85,7 +85,7 @@ export function SearchForm({ ...props }: React.ComponentProps<"form">) {
           <SidebarInput
             id="search"
             placeholder="Search projects"
-            className="pl-8"
+            className="pl-8 bg-neutral-800 rounded-lg focus-visible:ring-0.5 focus-visible:ring-offset-0.5 h-8"
           />
           <Search className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 select-none opacity-50" />
         </SidebarGroupContent>
@@ -95,7 +95,7 @@ export function SearchForm({ ...props }: React.ComponentProps<"form">) {
 }
 export function S_Footer({ className }: { className?: string }) {
   return (
-    <SidebarFooter className={cn("border-t border-border", className)}>
+    <SidebarFooter className={cn("border-t border-border pb-3", className)}>
         <SidebarMenu>
           <SidebarMenuItem>
             
@@ -164,26 +164,38 @@ export function S_Footer({ className }: { className?: string }) {
     
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
-  const { state } = useSidebar();
+  const { state, isMobile, setOpenMobile } = useSidebar();
+  
+  const shouldHide = !isMobile && state === "collapsed";
+
+  // Reset mobile sidebar state when transitioning to mobile view
+  React.useEffect(() => {
+    if (isMobile) {
+      setOpenMobile(false);
+    }
+  }, [isMobile, setOpenMobile]);
   
   return (
     <Sidebar 
       variant="sidebar"
-      collapsible="none"
+      collapsible="offcanvas"
       className={cn(
-        "group-data-[side=left]:border-r-0 group-data-[side=right]:border-l-0",
-        "bg-neutral-950",
+        "group-data-[side=left]:border-r-0 group-data-[side=right]:border-l-0 h-full",
+        isMobile ? "bg-neutral-700" : "bg-neutral-950",
         "transition-all duration-300 ease-in-out",
         "w-64 h-full",
-        state === "collapsed" && "-translate-x-full w-0",
+        "md:translate-x-0",
+        "md:relative",
+        "flex flex-col",
+        state === "collapsed" && "md:w-0",
         props.className
       )} 
       {...props}
     >
-      <SidebarHeader>
+      <SidebarHeader className="flex-shrink-0">
         <div className={cn(
-          "flex items-center gap-2 px-2 pt-2",
-          state === "collapsed" && "justify-center pl-6"
+          "flex items-center gap-2 px-2 pt-[5px] pb-2 ml-16",
+          shouldHide && "justify-center pl-6"
         )}>
           <Image src="/dockly-app-icon.svg" alt="Dockly" width={24} height={24} className="-mt-1" />
           <Image 
@@ -191,46 +203,47 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             alt="Dockly" 
             width={100} 
             height={24}
+            style={{ height: 'auto' }}
             className={cn(
               "transition-opacity duration-200",
-              state === "collapsed" && "opacity-0"
+              shouldHide && "opacity-0"
             )} 
           />
         </div>
         <div className={cn(
           "transition-opacity duration-200",
-          state === "collapsed" && "opacity-0"
+          shouldHide && "opacity-0"
         )}>
           <SearchForm />
         </div>
       </SidebarHeader>
-      <SidebarContent>
+      <SidebarContent className="flex-1 overflow-y-auto">
         {data.navMain.map((item) => (
-          <SidebarGroup key={item.title}>
+          <SidebarGroup key={item.title} className="h-full">
             <SidebarGroupLabel className={cn(
               "transition-opacity duration-200",
-              state === "collapsed" && "opacity-0"
+              shouldHide && "opacity-0"
             )}>
               {item.title}
             </SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
+            <SidebarGroupContent className="h-full">
+              <SidebarMenu className="h-full">
                 {item.items.map((subItem) => (
                   <SidebarMenuItem key={subItem.title}>
                     <SidebarMenuButton 
                       asChild
-                      tooltip={state === "collapsed" ? subItem.title : undefined}
+                      tooltip={shouldHide ? subItem.title : undefined}
                     >
                       <a href={subItem.url} className="flex items-center gap-2">
                         <div className={cn(
                           "transition-transform duration-300",
-                          state === "collapsed" && "transform translate-x-4"
+                          shouldHide && "transform translate-x-4"
                         )}>
                           {item.icon && <item.icon className="size-4" />}
                         </div>
                         <span className={cn(
                           "transition-opacity duration-200",
-                          state === "collapsed" && "opacity-0"
+                          shouldHide && "opacity-0"
                         )}>
                           {subItem.title}
                         </span>
@@ -244,9 +257,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         ))}
       </SidebarContent>
       <S_Footer className={cn(
-        "transition-opacity duration-200",
-        state === "collapsed" && "opacity-0"
+        "transition-opacity duration-200 flex-shrink-0",
+        shouldHide && "opacity-0"
       )} />
-    </Sidebar>
+    </Sidebar> 
   )
 }

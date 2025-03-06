@@ -1,8 +1,8 @@
 [package]
-name = "app"
+name = "Dockly"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "A Design Notes App"
+authors = ["Tharun Kumar Mallavarapu"]
 license = ""
 repository = ""
 edition = "2021"
@@ -18,8 +18,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.0.5", features = [] }
 
 [dependencies]
+tokio = { version = "1", features = ["full"] }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
-tauri = { version = "2.3.1", features = [] }
+tauri = { version = "2.3.1", features = ["macos-private-api"] }
 tauri-plugin-log = "2.0.0-rc"
+[target."cfg(target_os = \"macos\")".dependencies]
+cocoa = "0.26"
