@@ -29,12 +29,15 @@ function MainLayoutContent() {
     <div className="fixed inset-0 flex w-full bg-neutral-950 window-rounding">
       <WindowControls />
       <div className={cn(
-        "md:flex-none md:relative h-full",
+        "fixed top-0 left-0 h-full z-10",
         state === "collapsed" && "md:w-0"
       )}>
         <AppSidebar/>
       </div>
-      <MainContent className="flex-1 min-w-0" />
+      <MainContent className={cn(
+        "flex-1 min-w-0",
+        state === "expanded" && "md:ml-64"
+      )} />
     </div>
   );
 }
@@ -43,7 +46,6 @@ function MainContent({ className }: { className?: string }) {
   const { addTask, tasks, selectedTaskId } = useTask();
   const taskRefs = React.useRef<{ [key: string]: HTMLDivElement | null }>({});
   const tasksContainerRef = React.useRef<HTMLDivElement>(null);
-  const { state } = useSidebar();
 
   // Handle ref callback
   const setTaskRef = React.useCallback((el: HTMLDivElement | null, taskId: string) => {
@@ -71,7 +73,6 @@ function MainContent({ className }: { className?: string }) {
     <div className={cn(
       "flex flex-col h-full",
       "transition-all duration-300 ease-in-out",
-      state === "collapsed" && "pl-0",
       className
     )}>
       <ProjectHeader className="flex-shrink-0" />

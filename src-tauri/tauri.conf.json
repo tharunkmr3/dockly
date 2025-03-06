@@ -27,7 +27,8 @@
         "resizable": true,
         "label": "main",
         "focus": true,
-        "shadow": true
+        "shadow": true,
+        "theme": "Dark"
       },
       {
         "width": 1200,
@@ -38,7 +39,11 @@
         "center": true,
         "decorations": false
       }
-    ]
+    ],
+    "security": {
+      "csp": null
+    },
+    "withGlobalTauri": true
   },
   "bundle": {
     "active": true,

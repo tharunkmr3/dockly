@@ -131,7 +131,7 @@ export function TasksList({ className }: TasksListProps) {
                           addTask(group.id)
                         }}
                       >
-                        <Plus className="h-3 w-3" />
+                        <Plus className="h-4 w-4" />
                       </Button>
                     )}
                     {!isCollapsed && group.id !== "inbox" && (

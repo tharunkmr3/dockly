@@ -192,12 +192,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       )} 
       {...props}
     >
-      <SidebarHeader className="flex-shrink-0">
+      <SidebarHeader className="flex-shrink-0 select-none" data-tauri-drag-region>
         <div className={cn(
-          "flex items-center gap-2 px-2 pt-[5px] pb-2 ml-16",
+          "flex items-center gap-2 px-2 pt-[5px] pb-2 ml-16 pointer-events-none",
           shouldHide && "justify-center pl-6"
         )}>
-          <Image src="/dockly-app-icon.svg" alt="Dockly" width={24} height={24} className="-mt-1" />
+          <Image src="/dockly-app-icon.svg" alt="Dockly" width={24} height={24} className="-mt-1 pointer-events-none" draggable="false" />
           <Image 
             src="/dockly-logo-light-full.svg" 
             alt="Dockly" 
@@ -205,13 +205,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             height={24}
             style={{ height: 'auto' }}
             className={cn(
-              "transition-opacity duration-200",
+              "transition-opacity duration-200 pointer-events-none",
               shouldHide && "opacity-0"
-            )} 
+            )}
+            draggable="false"
           />
         </div>
         <div className={cn(
-          "transition-opacity duration-200",
+          "transition-opacity duration-200 pointer-events-auto [data-tauri-drag-region=false]",
           shouldHide && "opacity-0"
         )}>
           <SearchForm />

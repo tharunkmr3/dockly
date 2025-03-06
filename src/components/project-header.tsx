@@ -31,16 +31,18 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
     return (
         <header className={cn(
           "flex w-full py-2 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-[[data-collapsible=icon]]/sidebar-wrapper:h-12 sticky top-0 z-10 bg-neutral-950",
-          "transition-all duration-200 titlebar",
+          "transition-all duration-200 titlebar select-none",
           state === "collapsed" && "pl-16",
           className
-        )} id="titlebar">
-          <div className="flex items-center justify-between gap-4 px-3 w-full">
+        )} id="titlebar" data-tauri-drag-region>
+          <div className="flex items-center justify-between gap-4 px-3 w-full pointer-events-none">
             <div className="flex items-center gap-4">
-              <SidebarInset><SidebarTrigger/><div className='w-[1px] h-4 bg-gray-700'></div></SidebarInset>
+              <div className="pointer-events-auto [data-tauri-drag-region=false]">
+                <SidebarInset><SidebarTrigger/><div className='w-[1px] h-4 bg-gray-700'></div></SidebarInset>
+              </div>
               <Breadcrumb>
                 <BreadcrumbList>
-                  <BreadcrumbItem>
+                  <BreadcrumbItem className="pointer-events-auto">
                     <BreadcrumbLink 
                       href="#" 
                       onClick={() => setCurrentSection('home')}
@@ -50,7 +52,7 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                     </BreadcrumbLink>
                   </BreadcrumbItem>
                   <BreadcrumbSeparator />
-                  <BreadcrumbItem>
+                  <BreadcrumbItem className="pointer-events-auto">
                     <BreadcrumbLink 
                       href="#" 
                       onClick={() => setCurrentSection('projects')}
@@ -62,7 +64,7 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                 </BreadcrumbList>
               </Breadcrumb>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 pointer-events-auto [data-tauri-drag-region=false]">
               <div className="relative max-w-sm w-72">
                 <Search className="absolute left-2 top-1/2 h-3 w-4 -translate-y-1/2 text-muted-foreground rounded-lg" />
                 <Input

@@ -1,79 +1,117 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Window, PhysicalSize } from '@tauri-apps/api/window';
 
 declare global {
   interface Window {
-    __TAURI__?: {
-      window: {
-        appWindow: {
-          minimize(): Promise<void>;
-          maximize(): Promise<void>;
-          unmaximize(): Promise<void>;
-          isMaximized(): Promise<boolean>;
-          close(): Promise<void>;
-        };
+    __TAURI__: {
+      tauri: {
+        invoke(cmd: string): Promise<void>;
       };
     };
   }
 }
 
 export function WindowControls() {
+  const [isReady, setIsReady] = useState(false);
+  const [currentWindow, setCurrentWindow] = useState<Window | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
   useEffect(() => {
-    // This will run when the component mounts
-    console.log('WindowControls component mounted');
-    console.log('Tauri available:', typeof window !== 'undefined' && !!window.__TAURI__);
-    console.log('Window object:', typeof window !== 'undefined' ? window : 'undefined');
+    const initTauri = async () => {
+      try {
+        // Test if we're in a Tauri environment by trying to use the API
+        const window = Window.getCurrent();
+        if (window) {
+          setCurrentWindow(window);
+          setIsReady(true);
+          // Initialize fullscreen state
+          const fullscreen = await window.isFullscreen();
+          setIsFullscreen(fullscreen);
+          console.log('Tauri API is available');
+
+          // Listen for fullscreen changes
+          await window.listen('tauri://resize', async () => {
+            const fullscreen = await window.isFullscreen();
+            setIsFullscreen(fullscreen);
+          });
+        } else {
+          console.error('Current window not found');
+        }
+      } catch (error) {
+        console.error('Failed to initialize Tauri API:', error);
+      }
+    };
+
+    initTauri();
   }, []);
 
   const handleAction = async (action: 'close' | 'minimize' | 'toggleMaximize') => {
-    console.log('Attempting window action:', action);
-    
-    if (typeof window === 'undefined' || !window.__TAURI__?.window?.appWindow) {
-      console.warn('Tauri window API not available');
+    if (!isReady || !currentWindow) {
+      console.error('Tauri API not initialized yet');
       return;
     }
 
-    const { appWindow } = window.__TAURI__.window;
-
     try {
-      console.log('Executing window action:', action);
-      if (action === "minimize") {
-        await appWindow.minimize();
-      } else if (action === "toggleMaximize") {
-        const isMaximized = await appWindow.isMaximized();
-        if (isMaximized) {
-          await appWindow.unmaximize();
-        } else {
-          await appWindow.maximize();
-        }
-      } else if (action === "close") {
-        await appWindow.close();
+      switch (action) {
+        case 'minimize':
+          await currentWindow.minimize();
+          break;
+        case 'toggleMaximize':
+          const isFullscreen = await currentWindow.isFullscreen();
+          if (isFullscreen) {
+            // Set size before exiting fullscreen
+            await currentWindow.setSize(new PhysicalSize(1200, 800));
+            await currentWindow.center();
+            await currentWindow.setFullscreen(false);
+          } else {
+            await currentWindow.setFullscreen(true);
+          }
+          break;
+        case 'close':
+          await currentWindow.close();
+          break;
       }
       console.log('Successfully executed action:', action);
     } catch (error) {
       console.error(`Failed to execute window action ${action}:`, error);
+      if (error instanceof Error) {
+        console.error('Error details:', {
+          name: error.name,
+          message: error.message,
+          stack: error.stack
+        });
+      }
     }
   };
 
+  if (!isReady) {
+    return null; // Don't render controls until Tauri is ready
+  }
+
   return (
     <div 
-      className="flex items-center gap-2 px-4 py-2 absolute left-0 top-2.5 z-50 drag-region"
+      className="flex items-center gap-2 px-4 py-2 absolute left-0 top-2.5 z-[100]"
       data-tauri-drag-region
     >
       <button
         onClick={() => handleAction("close")}
-        className="w-3 h-3 rounded-full bg-[#FF5F57] hover:bg-[#FF5F57]/80 transition-colors no-drag"
+        className="w-3 h-3 rounded-full bg-[#FF5F57] hover:bg-[#FF5F57]/80 transition-colors cursor-pointer"
         aria-label="Close"
       />
       <button
         onClick={() => handleAction("minimize")}
-        className="w-3 h-3 rounded-full bg-[#FFBD2E] hover:bg-[#FFBD2E]/80 transition-colors no-drag"
+        className={`w-3 h-3 rounded-full transition-colors cursor-pointer ${
+          isFullscreen 
+            ? 'bg-neutral-600 hover:bg-neutral-600' 
+            : 'bg-[#FFBD2E] hover:bg-[#FFBD2E]/80'
+        }`}
         aria-label="Minimize"
       />
       <button
         onClick={() => handleAction("toggleMaximize")}
-        className="w-3 h-3 rounded-full bg-[#28C840] hover:bg-[#28C840]/80 transition-colors no-drag"
+        className="w-3 h-3 rounded-full bg-[#28C840] hover:bg-[#28C840]/80 transition-colors cursor-pointer"
         aria-label="Maximize"
       />
     </div>
