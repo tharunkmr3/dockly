@@ -14,14 +14,14 @@ import Strike from '@tiptap/extension-strike'
 import Code from '@tiptap/extension-code'
 import Highlight from '@tiptap/extension-highlight'
 import Link from '@tiptap/extension-link'
+import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
-import { ImagePlus, Upload, Bold as BoldIcon, Italic as ItalicIcon, Strikethrough, Code as CodeIcon, 
-         List, ListOrdered, CheckSquare, Heading1, Heading2, Heading3, Link as LinkIcon, Highlighter, X, Trash2, Circle } from "lucide-react"
+import { Bold as BoldIcon, Italic as ItalicIcon, Strikethrough, Code as CodeIcon, 
+         List, ListOrdered, CheckSquare, Heading1, Heading2, Heading3, Link as LinkIcon, Highlighter, X, Trash2, Circle, ImageIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Separator } from "@/components/ui/separator"
 import { Toggle } from "@/components/ui/toggle"
 import { Input } from "@/components/ui/input"
-import Image from "next/image"
 import { useTask } from "@/contexts/TaskContext"
 import type { Task } from "@/contexts/TaskContext"
 import { Badge } from "@/components/ui/badge"
@@ -32,21 +32,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-
-// Dynamically import Tauri APIs
-const getTauriAPI = async () => {
-  if (typeof window !== 'undefined' && process.env.NEXT_PUBLIC_TAURI) {
-    try {
-      const dialog = await import('@tauri-apps/api/dialog');
-      const fs = await import('@tauri-apps/api/fs');
-      return { open: dialog.open, readBinaryFile: fs.readBinaryFile };
-    } catch (e) {
-      console.warn('Tauri APIs not available:', e);
-      return null;
-    }
-  }
-  return null;
-}
 
 interface TaskProps {
   className?: string
@@ -84,15 +69,14 @@ const getStatusText = (status: "completed" | "in-progress" | "blocked") => {
 export function Task({ className, taskId }: TaskProps) {
   const { tasks, updateTask, addTag, selectTask, deleteTask, selectedTaskId, availableTags } = useTask()
   const task = tasks.find(t => t.id === taskId)
-  const [image, setImage] = React.useState<string | null>(null)
   const [title, setTitle] = React.useState("")
   const [isTitleFocused, setIsTitleFocused] = React.useState(false)
   const [tagInput, setTagInput] = React.useState("")
   const [tagSuggestions, setTagSuggestions] = React.useState<string[]>([])
   const [selectedSuggestionIndex, setSelectedSuggestionIndex] = React.useState(-1)
-  const fileInputRef = React.useRef<HTMLInputElement>(null)
   const titleInputRef = React.useRef<HTMLInputElement>(null)
   const tagInputRef = React.useRef<HTMLInputElement>(null)
+  const fileInputRef = React.useRef<HTMLInputElement>(null)
   const titleUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
   const editorUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
   const isSelected = selectedTaskId === taskId
@@ -236,56 +220,6 @@ export function Task({ className, taskId }: TaskProps) {
     }
   }
 
-  const handleImageUpload = async () => {
-    try {
-      const tauriAPI = await getTauriAPI()
-      
-      if (tauriAPI) {
-        // Tauri environment
-        const selected = await tauriAPI.open({
-          multiple: false,
-          filters: [{
-            name: 'Image',
-            extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp']
-          }]
-        })
-
-        if (selected && typeof selected === 'string') {
-          const fileContents = await tauriAPI.readBinaryFile(selected)
-          const imageData = `data:image/jpeg;base64,${btoa(String.fromCharCode(...fileContents))}`
-          setImage(imageData)
-          if (task) {
-            updateTask({
-              ...task,
-              image: imageData
-            })
-          }
-        }
-      } else {
-        // Web environment
-        fileInputRef.current?.click()
-      }
-    } catch (error) {
-      console.error('Error uploading image:', error)
-    }
-  }
-
-  const handleWebImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (file && task) {
-      const reader = new FileReader()
-      reader.onloadend = () => {
-        const imageData = reader.result as string
-        setImage(imageData)
-        updateTask({
-          ...task,
-          image: imageData
-        })
-      }
-      reader.readAsDataURL(file)
-    }
-  }
-
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
@@ -314,6 +248,11 @@ export function Task({ className, taskId }: TaskProps) {
       Link.configure({
         openOnClick: false,
       }),
+      Image.configure({
+        HTMLAttributes: {
+          class: 'rounded-lg max-w-full h-auto my-4',
+        },
+      }),
       Placeholder.configure({
         placeholder: 'Add your description here...',
         emptyEditorClass: 'text-sm text-muted-foreground',
@@ -322,7 +261,7 @@ export function Task({ className, taskId }: TaskProps) {
     content: task?.description || '',
     editorProps: {
       attributes: {
-        class: 'prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[200px] text-sm',
+        class: 'prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[200px] text-sm prose-img:max-w-full prose-img:h-auto prose-img:my-4 prose-img:rounded-lg',
       },
       handleDOMEvents: {
         blur: () => {
@@ -381,6 +320,29 @@ export function Task({ className, taskId }: TaskProps) {
     immediatelyRender: true
   }, [taskId, task, updateTask])
 
+  const addImage = React.useCallback(() => {
+    fileInputRef.current?.click()
+  }, [])
+
+  const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (file && editor) {
+      const reader = new FileReader()
+      reader.onload = (e) => {
+        const result = e.target?.result
+        if (typeof result === 'string') {
+          editor.chain().focus().insertContent({
+            type: 'image',
+            attrs: { src: result }
+          }).run()
+        }
+      }
+      reader.readAsDataURL(file)
+    }
+    // Reset the input so the same file can be selected again
+    event.target.value = ''
+  }
+
   const addLink = React.useCallback(() => {
     const url = window.prompt('URL')
     if (url && editor) {
@@ -397,16 +359,14 @@ export function Task({ className, taskId }: TaskProps) {
     }
   }, [])
 
-  // Effect for updating title and image
+  // Effect for updating title
   React.useEffect(() => {
     if (task) {
       setTitle(task.title)
-      setImage(task.image || null)
     } else {
       setTitle("")
-      setImage(null)
     }
-  }, [task?.id, task?.title, task?.image, task])
+  }, [task])
 
   // Effect for focusing the title input on new untitled tasks
   React.useEffect(() => {
@@ -419,7 +379,7 @@ export function Task({ className, taskId }: TaskProps) {
         }
       });
     }
-  }, [task?.id, task?.title]);  // Keep both dependencies to maintain consistent array size
+  }, [task?.id, task?.title]);
 
   // Effect for updating editor content
   React.useEffect(() => {
@@ -446,7 +406,7 @@ export function Task({ className, taskId }: TaskProps) {
         tagInputRef.current?.focus();
       });
     }
-  }, [isSelected, task, isTitleFocused]);  // Include all dependencies
+  }, [isSelected, task, isTitleFocused]);
 
   const handleTitleFocus = () => {
     setIsTitleFocused(true);
@@ -476,6 +436,13 @@ export function Task({ className, taskId }: TaskProps) {
         }
       }}
     >
+      <input
+        type="file"
+        ref={fileInputRef}
+        className="hidden"
+        accept="image/*"
+        onChange={handleImageUpload}
+      />
       <div className="flex items-center gap-4">
         <Input
           ref={titleInputRef}
@@ -590,162 +557,116 @@ export function Task({ className, taskId }: TaskProps) {
         </div>
       )}
 
-      <div className={cn(
-        "grid gap-4",
-        image ? "grid-cols-1 md:grid-cols-3" : "grid-cols-1"
-      )}>
-        {/* Left Column - Image Upload */}
-        {image && (
-          <div className="flex flex-col md:col-span-1">
-            <div 
-              className={cn(
-                "relative flex flex-col items-center justify-center w-full h-[300px] rounded-lg border-2 border-dashed group",
-                "hover:bg-accent/5 transition-colors cursor-pointer",
-                "border-muted-foreground/50"
-              )}
-              onClick={handleImageUpload}
-            >
-              <Image 
-                src={image} 
-                alt="Uploaded preview" 
-                fill
-                className="object-cover rounded-lg"
-              />
-              {isSelected && (
-                <div className="absolute top-2 right-2 p-2 rounded-full bg-background/80 opacity-0 group-hover:opacity-100 transition-opacity">
-                  <Upload className="h-4 w-4 text-foreground" />
-                </div>
-              )}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={handleWebImageUpload}
-              />
+      <div className="flex flex-col">
+        {isSelected ? (
+          <>
+            <div className="flex flex-wrap items-center gap-1 py-2">
+              <Toggle
+                size="sm"
+                pressed={editor?.isActive('heading', { level: 1 })}
+                onPressedChange={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
+              >
+                <Heading1 className="h-4 w-4" />
+              </Toggle>
+              <Toggle
+                size="sm"
+                pressed={editor?.isActive('heading', { level: 2 })}
+                onPressedChange={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
+              >
+                <Heading2 className="h-4 w-4" />
+              </Toggle>
+              <Toggle
+                size="sm"
+                pressed={editor?.isActive('heading', { level: 3 })}
+                onPressedChange={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()}
+              >
+                <Heading3 className="h-4 w-4" />
+              </Toggle>
+              <Separator orientation="vertical" className="mx-1 h-6" />
+              <Toggle
+                size="sm"
+                pressed={editor?.isActive('bold')}
+                onPressedChange={() => editor?.chain().focus().toggleBold().run()}
+              >
+                <BoldIcon className="h-4 w-4" />
+              </Toggle>
+              <Toggle
+                size="sm"
+                pressed={editor?.isActive('italic')}
+                onPressedChange={() => editor?.chain().focus().toggleItalic().run()}
+              >
+                <ItalicIcon className="h-4 w-4" />
+              </Toggle>
+              <Toggle
+                size="sm"
+                pressed={editor?.isActive('strike')}
+                onPressedChange={() => editor?.chain().focus().toggleStrike().run()}
+              >
+                <Strikethrough className="h-4 w-4" />
+              </Toggle>
+              <Toggle
+                size="sm"
+                pressed={editor?.isActive('code')}
+                onPressedChange={() => editor?.chain().focus().toggleCode().run()}
+              >
+                <CodeIcon className="h-4 w-4" />
+              </Toggle>
+              <Toggle
+                size="sm"
+                pressed={editor?.isActive('highlight')}
+                onPressedChange={() => editor?.chain().focus().toggleHighlight().run()}
+              >
+                <Highlighter className="h-4 w-4" />
+              </Toggle>
+              <Separator orientation="vertical" className="mx-1 h-6" />
+              <Toggle
+                size="sm"
+                pressed={editor?.isActive('bulletList')}
+                onPressedChange={() => editor?.chain().focus().toggleBulletList().run()}
+              >
+                <List className="h-4 w-4" />
+              </Toggle>
+              <Toggle
+                size="sm"
+                pressed={editor?.isActive('orderedList')}
+                onPressedChange={() => editor?.chain().focus().toggleOrderedList().run()}
+              >
+                <ListOrdered className="h-4 w-4" />
+              </Toggle>
+              <Toggle
+                size="sm"
+                pressed={editor?.isActive('taskList')}
+                onPressedChange={() => editor?.chain().focus().toggleTaskList().run()}
+              >
+                <CheckSquare className="h-4 w-4" />
+              </Toggle>
+              <Separator orientation="vertical" className="mx-1 h-6" />
+              <Toggle
+                size="sm"
+                pressed={editor?.isActive('link')}
+                onPressedChange={addLink}
+              >
+                <LinkIcon className="h-4 w-4" />
+              </Toggle>
+              <Toggle
+                size="sm"
+                pressed={false}
+                onPressedChange={addImage}
+              >
+                <ImageIcon className="h-4 w-4" />
+              </Toggle>
             </div>
+            <EditorContent 
+              editor={editor} 
+              className="flex-1" 
+              onClick={(e) => e.stopPropagation()}
+            />
+          </>
+        ) : (
+          <div className="prose prose-sm dark:prose-invert max-w-none border-0 text-sm h-auto prose-img:max-w-full prose-img:h-auto prose-img:my-4 prose-img:rounded-lg">
+            <div dangerouslySetInnerHTML={{ __html: task.description || '<div class="text-sm text-muted-foreground">Add your description here...</div>' }} />
           </div>
         )}
-
-        {/* Right Column - Rich Text Editor */}
-        <div className={cn(
-          "flex flex-col gap-2 rounded-lg",
-          image ? "md:col-span-2" : "md:col-span-1"
-        )}>
-          {isSelected ? (
-            <>
-              <div className="flex flex-wrap items-center gap-1 py-2">
-                {!image && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleImageUpload}
-                    className="gap-2 text-foreground hover:text-foreground"
-                  >
-                    <ImagePlus className="h-4 w-4" />
-                    Add Image
-                  </Button>
-                )}
-                <Toggle
-                  size="sm"
-                  pressed={editor?.isActive('heading', { level: 1 })}
-                  onPressedChange={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
-                >
-                  <Heading1 className="h-4 w-4" />
-                </Toggle>
-                <Toggle
-                  size="sm"
-                  pressed={editor?.isActive('heading', { level: 2 })}
-                  onPressedChange={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
-                >
-                  <Heading2 className="h-4 w-4" />
-                </Toggle>
-                <Toggle
-                  size="sm"
-                  pressed={editor?.isActive('heading', { level: 3 })}
-                  onPressedChange={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()}
-                >
-                  <Heading3 className="h-4 w-4" />
-                </Toggle>
-                <Separator orientation="vertical" className="mx-1 h-6" />
-                <Toggle
-                  size="sm"
-                  pressed={editor?.isActive('bold')}
-                  onPressedChange={() => editor?.chain().focus().toggleBold().run()}
-                >
-                  <BoldIcon className="h-4 w-4" />
-                </Toggle>
-                <Toggle
-                  size="sm"
-                  pressed={editor?.isActive('italic')}
-                  onPressedChange={() => editor?.chain().focus().toggleItalic().run()}
-                >
-                  <ItalicIcon className="h-4 w-4" />
-                </Toggle>
-                <Toggle
-                  size="sm"
-                  pressed={editor?.isActive('strike')}
-                  onPressedChange={() => editor?.chain().focus().toggleStrike().run()}
-                >
-                  <Strikethrough className="h-4 w-4" />
-                </Toggle>
-                <Toggle
-                  size="sm"
-                  pressed={editor?.isActive('code')}
-                  onPressedChange={() => editor?.chain().focus().toggleCode().run()}
-                >
-                  <CodeIcon className="h-4 w-4" />
-                </Toggle>
-                <Toggle
-                  size="sm"
-                  pressed={editor?.isActive('highlight')}
-                  onPressedChange={() => editor?.chain().focus().toggleHighlight().run()}
-                >
-                  <Highlighter className="h-4 w-4" />
-                </Toggle>
-                <Separator orientation="vertical" className="mx-1 h-6" />
-                <Toggle
-                  size="sm"
-                  pressed={editor?.isActive('bulletList')}
-                  onPressedChange={() => editor?.chain().focus().toggleBulletList().run()}
-                >
-                  <List className="h-4 w-4" />
-                </Toggle>
-                <Toggle
-                  size="sm"
-                  pressed={editor?.isActive('orderedList')}
-                  onPressedChange={() => editor?.chain().focus().toggleOrderedList().run()}
-                >
-                  <ListOrdered className="h-4 w-4" />
-                </Toggle>
-                <Toggle
-                  size="sm"
-                  pressed={editor?.isActive('taskList')}
-                  onPressedChange={() => editor?.chain().focus().toggleTaskList().run()}
-                >
-                  <CheckSquare className="h-4 w-4" />
-                </Toggle>
-                <Separator orientation="vertical" className="mx-1 h-6" />
-                <Toggle
-                  size="sm"
-                  pressed={editor?.isActive('link')}
-                  onPressedChange={addLink}
-                >
-                  <LinkIcon className="h-4 w-4" />
-                </Toggle>
-              </div>
-              <EditorContent 
-                editor={editor} 
-                className="flex-1" 
-                onClick={(e) => e.stopPropagation()}
-              />
-            </>
-          ) : (
-            <div className="prose prose-sm dark:prose-invert max-w-none border-0 text-sm h-auto">
-              <div dangerouslySetInnerHTML={{ __html: task.description || '<div class="text-sm text-muted-foreground">Add your description here...</div>' }} />
-            </div>
-          )}
-        </div>
       </div>
     </div>
   )
