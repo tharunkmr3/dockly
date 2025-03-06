@@ -53,7 +53,7 @@ export function useAuth() {
   }, []);
 
   // Sign up with email and password
-  const signUp = async (email: string, password: string) => {
+  const signUp = async (email: string, password: string, name: string) => {
     setLoading(true);
     setError(null);
     
@@ -68,7 +68,10 @@ export function useAuth() {
         email,
         password,
         options: {
-          emailRedirectTo: redirectUrl
+          emailRedirectTo: redirectUrl,
+          data: {
+            name: name,
+          }
         }
       });
       

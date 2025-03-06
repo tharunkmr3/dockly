@@ -12,7 +12,7 @@ interface AuthContextType {
   session: Session | null;
   loading: boolean;
   error: string | null;
-  signUp: (email: string, password: string) => Promise<{ data: AuthData; error: string | null }>;
+  signUp: (email: string, password: string, name: string) => Promise<{ data: AuthData; error: string | null }>;
   signIn: (email: string, password: string) => Promise<{ data: AuthData; error: string | null }>;
   signOut: () => Promise<{ error: string | null }>;
   resetPassword: (email: string) => Promise<{ data: object | null; error: string | null }>;

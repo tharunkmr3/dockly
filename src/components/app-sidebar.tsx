@@ -1,5 +1,6 @@
 import * as React from "react"
 import Image from "next/image"
+import { useRouter } from "next/navigation"
 import {
   User,
   LogOut,
@@ -11,7 +12,7 @@ import {
   Search,
   Plus
 } from "lucide-react"
-import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
   Sidebar,
   SidebarContent,
@@ -38,15 +39,8 @@ import { cn } from "@/lib/utils"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useTask } from "@/contexts/TaskContext"
 import { Button } from "./ui/button"
-
-// This is sample data for the user profile
-const userData = {
-  user: {
-    name: "shadcn",
-    email: "m@example.com",
-    avatar: "https://github.com/shadcn.png",
-  },
-}
+import { useAuthContext } from "@/contexts/AuthContext"
+import { toast } from "sonner"
 
 export function SearchForm({ ...props }: React.ComponentProps<"form">) {
   return (
@@ -69,71 +63,91 @@ export function SearchForm({ ...props }: React.ComponentProps<"form">) {
 }
 
 export function S_Footer({ className }: { className?: string }) {
+  const router = useRouter();
+  const { user, signOut } = useAuthContext();
+  const userName = user?.user_metadata?.name || user?.email?.split('@')[0] || 'User';
+
+  const handleLogout = async () => {
+    try {
+      const { error } = await signOut();
+      if (error) {
+        toast.error("Error", {
+          description: "Failed to log out. Please try again."
+        });
+        return;
+      }
+      router.push('/login');
+    } catch (err) {
+      console.error('Logout error:', err);
+      toast.error("Error", {
+          description: "An unexpected error occurred. Please try again."
+      });
+    }
+  };
+
   return (
     <SidebarFooter className={cn("border-t border-border pb-3", className)}>
-        <SidebarMenu>
-          <SidebarMenuItem>
-            
-          
-    <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <SidebarMenuButton asChild>
-                  <a className="flex items-center gap-3">
-                    <Avatar className="size-8 bg-sidebar-primary ring-1 ring-gray-700">
-                      <AvatarImage src={userData.user.avatar} alt={userData.user.name} />
-                      <AvatarFallback>{userData.user.name.slice(0, 2).toUpperCase()}</AvatarFallback>
-                    </Avatar>
-                    <div className="flex flex-col gap-0.5 text-left">
-                      <span className="font-medium">{userData.user.name}</span>
-                      <span className="text-xs text-muted-foreground">{userData.user.email}</span>
-                    </div>
-                    <ChevronsUpDown className="ml-auto" />
-                  </a>
-                </SidebarMenuButton>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent 
-                side="right"
-                align="start" 
-                className="min-w-[200px] bg-background text-foreground border border-border shadow-lg"
-              >
-                <div className="flex items-center gap-3 p-3">
-                  <Avatar className="size-10 bg-sidebar-primary ring-1 ring-gray-700">
-                    <AvatarImage src={userData.user.avatar} alt={userData.user.name} />
-                    <AvatarFallback>{userData.user.name.slice(0, 2).toUpperCase()}</AvatarFallback>
+      <SidebarMenu>
+        <SidebarMenuItem>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <SidebarMenuButton asChild>
+                <a className="flex items-center gap-3 cursor-pointer">
+                  <Avatar className="size-8 bg-sidebar-primary ring-1 ring-gray-700">
+                    <AvatarFallback>{userName.slice(0, 2).toUpperCase()}</AvatarFallback>
                   </Avatar>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="font-medium">{userData.user.name}</span>
-                    <span className="text-xs text-muted-foreground">{userData.user.email}</span>
+                  <div className="flex flex-col gap-0.5 text-left">
+                    <span className="font-medium">{userName}</span>
+                    <span className="text-xs text-muted-foreground">{user?.email}</span>
                   </div>
+                  <ChevronsUpDown className="ml-auto" />
+                </a>
+              </SidebarMenuButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent 
+              side="right"
+              align="start" 
+              className="min-w-[200px] bg-background text-foreground border border-border shadow-lg"
+            >
+              <div className="flex items-center gap-3 p-3">
+                <Avatar className="size-10 bg-sidebar-primary ring-1 ring-gray-700">
+                  <AvatarFallback>{userName.slice(0, 2).toUpperCase()}</AvatarFallback>
+                </Avatar>
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-medium">{userName}</span>
+                  <span className="text-xs text-muted-foreground">{user?.email}</span>
                 </div>
-                <DropdownMenuItem className="flex items-center gap-2 focus:bg-accent focus:text-accent-foreground">
-                  <Sparkles className="size-4" />
-                  Upgrade to Pro
-                </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-[hsl(var(--separator))]" />
-                <DropdownMenuItem className="flex items-center gap-2 focus:bg-accent focus:text-accent-foreground">
-                  <User className="size-4" />
-                  Account
-                </DropdownMenuItem>
-                <DropdownMenuItem className="flex items-center gap-2 focus:bg-accent focus:text-accent-foreground">
-                  <CreditCard className="size-4" />
-                  Billing
-                </DropdownMenuItem>
-                <DropdownMenuItem className="flex items-center gap-2 focus:bg-accent focus:text-accent-foreground">
-                  <Bell className="size-4" />
-                  Notifications
-                </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-[hsl(var(--separator))]" />
-                <DropdownMenuItem className="flex items-center gap-2 text-red-600 dark:text-red-400 focus:bg-accent focus:text-red-600 dark:focus:text-red-400">
-                  <LogOut className="size-4" />
-                  Log out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarFooter>
-
+              </div>
+              <DropdownMenuItem className="flex items-center gap-2 focus:bg-accent focus:text-accent-foreground">
+                <Sparkles className="size-4" />
+                Upgrade to Pro
+              </DropdownMenuItem>
+              <DropdownMenuSeparator className="bg-[hsl(var(--separator))]" />
+              <DropdownMenuItem className="flex items-center gap-2 focus:bg-accent focus:text-accent-foreground">
+                <User className="size-4" />
+                Account
+              </DropdownMenuItem>
+              <DropdownMenuItem className="flex items-center gap-2 focus:bg-accent focus:text-accent-foreground">
+                <CreditCard className="size-4" />
+                Billing
+              </DropdownMenuItem>
+              <DropdownMenuItem className="flex items-center gap-2 focus:bg-accent focus:text-accent-foreground">
+                <Bell className="size-4" />
+                Notifications
+              </DropdownMenuItem>
+              <DropdownMenuSeparator className="bg-[hsl(var(--separator))]" />
+              <DropdownMenuItem 
+                className="flex items-center gap-2 text-red-600 dark:text-red-400 focus:bg-accent focus:text-red-600 dark:focus:text-red-400"
+                onClick={handleLogout}
+              >
+                <LogOut className="size-4" />
+                Log out
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </SidebarMenuItem>
+      </SidebarMenu>
+    </SidebarFooter>
   )
 }
     
@@ -325,7 +339,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </SidebarGroup>
       </SidebarContent>
       <S_Footer className={cn(
-        "transition-opacity duration-200 flex-shrink-0",
+        "transition-opacity duration-200 flex-shrink-0 cursor-pointer",
         shouldHide && "opacity-0"
       )} />
     </Sidebar> 

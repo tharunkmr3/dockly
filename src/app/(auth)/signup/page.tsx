@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { Mail, Lock, Loader2, ArrowLeft } from "lucide-react";
+import { Mail, Lock, Loader2, ArrowLeft, User } from "lucide-react";
 import { useAuthContext } from '@/contexts/AuthContext';
 
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,9 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 const FormSchema = z.object({
+  name: z.string().min(2, {
+    message: "Name must be at least 2 characters long.",
+  }),
   email: z.string().email({
     message: "Please enter a valid email address.",
   }),
@@ -43,6 +46,7 @@ export default function SignupPage() {
   const form = useForm<z.infer<typeof FormSchema>>({
     resolver: zodResolver(FormSchema),
     defaultValues: {
+      name: "",
       email: "",
       password: "",
       confirmPassword: "",
@@ -52,7 +56,7 @@ export default function SignupPage() {
   async function onSubmit(data: z.infer<typeof FormSchema>) {
     setIsSubmitting(true);
     try {
-      const { data: authData, error } = await signUp(data.email, data.password);
+      const { data: authData, error } = await signUp(data.email, data.password, data.name);
       
       if (error) {
         return;  // Toast is already handled in useAuth
@@ -105,6 +109,23 @@ export default function SignupPage() {
           <CardContent>
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                <FormField
+                  control={form.control}
+                  name="name"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Name</FormLabel>
+                      <FormControl>
+                        <div className="relative">
+                          <User className="absolute left-3 top-2.5 h-5 w-5 text-muted-foreground" />
+                          <Input placeholder="Enter your name" className="pl-10" {...field} />
+                        </div>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
                 <FormField
                   control={form.control}
                   name="email"
