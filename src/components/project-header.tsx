@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import { Search, Share2 } from 'lucide-react';
 import {
   Breadcrumb,
@@ -19,14 +18,17 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "@/components/ui/sidebar";
+import { useTask } from "@/contexts/TaskContext";
 
 interface ProjectHeaderProps {
   className?: string;
 }
 
 export function ProjectHeader({ className }: ProjectHeaderProps) {
-    const [currentSection, setCurrentSection] = useState<'home' | 'projects'>('home');
     const { state } = useSidebar();
+    const { projects, selectedProjectId } = useTask();
+  
+    const currentProject = projects.find(p => p.id === selectedProjectId);
   
     return (
         <header className={cn(
@@ -44,21 +46,19 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                 <BreadcrumbList>
                   <BreadcrumbItem className="pointer-events-auto">
                     <BreadcrumbLink 
-                      href="#" 
-                      onClick={() => setCurrentSection('home')}
-                      className={currentSection === 'home' ? 'font-bold' : ''}
+                      href="#"
+                      className="text-muted-foreground hover:text-foreground"
                     >
                       Projects
                     </BreadcrumbLink>
                   </BreadcrumbItem>
                   <BreadcrumbSeparator />
-                  <BreadcrumbItem className="pointer-events-auto">
+                  <BreadcrumbItem>
                     <BreadcrumbLink 
-                      href="#" 
-                      onClick={() => setCurrentSection('projects')}
-                      className={currentSection === 'projects' ? 'font-bold' : ''}
+                      href="#"
+                      className="font-medium"
                     >
-                      Project Name
+                      {currentProject?.title || 'Default Project'}
                     </BreadcrumbLink>
                   </BreadcrumbItem>
                 </BreadcrumbList>

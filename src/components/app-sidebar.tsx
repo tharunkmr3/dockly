@@ -8,7 +8,8 @@ import {
   Sparkles,
   ChevronsUpDown,
   Folder,
-  Search
+  Search,
+  Plus
 } from "lucide-react"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import {
@@ -32,47 +33,20 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import { Label } from "@/components/ui/label"
+import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { useSidebar } from "@/components/ui/sidebar"
-// This is sample data.
-const data = {
+import { useTask } from "@/contexts/TaskContext"
+import { Button } from "./ui/button"
+
+// This is sample data for the user profile
+const userData = {
   user: {
     name: "shadcn",
     email: "m@example.com",
     avatar: "https://github.com/shadcn.png",
   },
-  versions: ["1.0.1", "1.1.0-alpha", "2.0.0-beta1"],
-  navMain: [
-    {
-      title: "Your Projects",
-      url: "#",
-      icon: Folder,
-      items: [
-        {
-          title: "Accessibility",
-          url: "#",
-        },
-        {
-          title: "Fast Refresh",
-          url: "#",
-        },
-        {
-          title: "Next.js Compiler",
-          url: "#",
-        },
-        {
-          title: "Supported Browsers",
-          url: "#",
-        },
-        {
-          title: "Turbopack",
-          url: "#",
-        },
-      ],
-    },
-  ],
 }
-
 
 export function SearchForm({ ...props }: React.ComponentProps<"form">) {
   return (
@@ -93,6 +67,7 @@ export function SearchForm({ ...props }: React.ComponentProps<"form">) {
     </form>
   )
 }
+
 export function S_Footer({ className }: { className?: string }) {
   return (
     <SidebarFooter className={cn("border-t border-border pb-3", className)}>
@@ -105,12 +80,12 @@ export function S_Footer({ className }: { className?: string }) {
                 <SidebarMenuButton asChild>
                   <a className="flex items-center gap-3">
                     <Avatar className="size-8 bg-sidebar-primary ring-1 ring-gray-700">
-                      <AvatarImage src={data.user.avatar} alt={data.user.name} />
-                      <AvatarFallback>{data.user.name.slice(0, 2).toUpperCase()}</AvatarFallback>
+                      <AvatarImage src={userData.user.avatar} alt={userData.user.name} />
+                      <AvatarFallback>{userData.user.name.slice(0, 2).toUpperCase()}</AvatarFallback>
                     </Avatar>
                     <div className="flex flex-col gap-0.5 text-left">
-                      <span className="font-medium">{data.user.name}</span>
-                      <span className="text-xs text-muted-foreground">{data.user.email}</span>
+                      <span className="font-medium">{userData.user.name}</span>
+                      <span className="text-xs text-muted-foreground">{userData.user.email}</span>
                     </div>
                     <ChevronsUpDown className="ml-auto" />
                   </a>
@@ -123,12 +98,12 @@ export function S_Footer({ className }: { className?: string }) {
               >
                 <div className="flex items-center gap-3 p-3">
                   <Avatar className="size-10 bg-sidebar-primary ring-1 ring-gray-700">
-                    <AvatarImage src={data.user.avatar} alt={data.user.name} />
-                    <AvatarFallback>{data.user.name.slice(0, 2).toUpperCase()}</AvatarFallback>
+                    <AvatarImage src={userData.user.avatar} alt={userData.user.name} />
+                    <AvatarFallback>{userData.user.name.slice(0, 2).toUpperCase()}</AvatarFallback>
                   </Avatar>
                   <div className="flex flex-col gap-0.5">
-                    <span className="font-medium">{data.user.name}</span>
-                    <span className="text-xs text-muted-foreground">{data.user.email}</span>
+                    <span className="font-medium">{userData.user.name}</span>
+                    <span className="text-xs text-muted-foreground">{userData.user.email}</span>
                   </div>
                 </div>
                 <DropdownMenuItem className="flex items-center gap-2 focus:bg-accent focus:text-accent-foreground">
@@ -165,6 +140,10 @@ export function S_Footer({ className }: { className?: string }) {
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { state, isMobile, setOpenMobile } = useSidebar();
+  const { projects, selectedProjectId, selectProject, addProject, updateProject } = useTask();
+  const [editingProjectId, setEditingProjectId] = React.useState<string | null>(null);
+  const [editingName, setEditingName] = React.useState("");
+  const editInputRef = React.useRef<HTMLInputElement>(null);
   
   const shouldHide = !isMobile && state === "collapsed";
 
@@ -174,7 +153,53 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       setOpenMobile(false);
     }
   }, [isMobile, setOpenMobile]);
-  
+
+  const handleAddProject = () => {
+    const newProject = addProject("New Project");
+    setEditingProjectId(newProject.id);
+    setEditingName("New Project");
+    selectProject(newProject.id);
+    // Focus the input after it's rendered
+    setTimeout(() => {
+      if (editInputRef.current) {
+        editInputRef.current.focus();
+        editInputRef.current.select();
+      }
+    }, 0);
+  };
+
+  const handleStartEditing = (project: { id: string, title: string }) => {
+    setEditingProjectId(project.id);
+    setEditingName(project.title);
+    // Focus the input after it's rendered
+    setTimeout(() => {
+      if (editInputRef.current) {
+        editInputRef.current.focus();
+        editInputRef.current.select();
+      }
+    }, 0);
+  };
+
+  const handleFinishEditing = () => {
+    if (editingProjectId && editingName.trim()) {
+      const project = projects.find(p => p.id === editingProjectId);
+      if (project) {
+        updateProject({ ...project, title: editingName.trim() });
+      }
+    }
+    setEditingProjectId(null);
+    setEditingName("");
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") {
+      handleFinishEditing();
+    } else if (e.key === "Escape") {
+      setEditingProjectId(null);
+      setEditingName("");
+    }
+  };
+
   return (
     <Sidebar 
       variant="sidebar"
@@ -219,43 +244,85 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         </div>
       </SidebarHeader>
       <SidebarContent className="flex-1 overflow-y-auto">
-        {data.navMain.map((item) => (
-          <SidebarGroup key={item.title} className="h-full">
+        <SidebarGroup>
+          <div className="flex items-center justify-between mb-1 pr-2">
             <SidebarGroupLabel className={cn(
-              "transition-opacity duration-200",
+              "transition-opacity duration-200 py-0",
               shouldHide && "opacity-0"
             )}>
-              {item.title}
+              Projects
             </SidebarGroupLabel>
-            <SidebarGroupContent className="h-full">
-              <SidebarMenu className="h-full">
-                {item.items.map((subItem) => (
-                  <SidebarMenuItem key={subItem.title}>
-                    <SidebarMenuButton 
-                      asChild
-                      tooltip={shouldHide ? subItem.title : undefined}
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn(
+                "h-6 w-6",
+                "transition-opacity duration-200",
+                shouldHide && "opacity-0"
+              )}
+              onClick={handleAddProject}
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
+          </div>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {projects.map((project) => (
+                <SidebarMenuItem key={project.id}>
+                  <SidebarMenuButton 
+                    asChild
+                    tooltip={shouldHide ? project.title : undefined}
+                    data-active={project.id === selectedProjectId}
+                  >
+                    <button
+                      onClick={() => selectProject(project.id)}
+                      onDoubleClick={() => handleStartEditing(project)}
+                      className={cn(
+                        "flex items-center gap-2 w-full",
+                        "transition-colors duration-200",
+                        "hover:bg-neutral-800/50 rounded-lg px-2 py-1.5",
+                        project.id === selectedProjectId ? "bg-neutral-800 text-foreground" : "text-muted-foreground"
+                      )}
                     >
-                      <a href={subItem.url} className="flex items-center gap-2">
-                        <div className={cn(
-                          "transition-transform duration-300",
-                          shouldHide && "transform translate-x-4"
-                        )}>
-                          {item.icon && <item.icon className="size-4" />}
-                        </div>
+                      <div className={cn(
+                        "transition-transform duration-300",
+                        shouldHide && "transform translate-x-4"
+                      )}>
+                        <Folder className={cn(
+                          "size-4",
+                          project.id === selectedProjectId && "text-foreground"
+                        )} />
+                      </div>
+                      {editingProjectId === project.id ? (
+                        <Input
+                          ref={editInputRef}
+                          value={editingName}
+                          onChange={(e) => setEditingName(e.target.value)}
+                          onBlur={handleFinishEditing}
+                          onKeyDown={handleKeyDown}
+                          onClick={(e) => e.stopPropagation()}
+                          className={cn(
+                            "h-6 px-1 py-0 bg-neutral-900",
+                            "focus-visible:ring-0 focus-visible:ring-offset-0",
+                            "text-sm"
+                          )}
+                        />
+                      ) : (
                         <span className={cn(
                           "transition-opacity duration-200",
-                          shouldHide && "opacity-0"
+                          shouldHide && "opacity-0",
+                          project.id === selectedProjectId && "font-medium"
                         )}>
-                          {subItem.title}
+                          {project.title}
                         </span>
-                      </a>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                ))}
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        ))}
+                      )}
+                    </button>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
       </SidebarContent>
       <S_Footer className={cn(
         "transition-opacity duration-200 flex-shrink-0",

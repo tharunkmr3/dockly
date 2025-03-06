@@ -46,9 +46,23 @@ interface TasksListProps {
 }
 
 export function TasksList({ className }: TasksListProps) {
-  const { tasks, groups, selectedTaskId, selectTask, addGroup, deleteGroup, updateTask } = useTask()
+  const { 
+    tasks, 
+    groups, 
+    selectedTaskId, 
+    selectedProjectId,
+    selectTask, 
+    addGroup, 
+    deleteGroup, 
+    updateTask 
+  } = useTask()
   const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({})
   const [isCollapsed, setIsCollapsed] = React.useState(false)
+
+  // Filter tasks by current project
+  const projectTasks = React.useMemo(() => {
+    return tasks.filter(task => task.projectId === selectedProjectId)
+  }, [tasks, selectedProjectId])
 
   const toggleGroup = (groupId: string) => {
     setCollapsedGroups(prev => ({
@@ -84,14 +98,14 @@ export function TasksList({ className }: TasksListProps) {
       className
     )}>
       <div className="px-3.5 py-2 flex-none flex items-center justify-between border-b border-border">
-      <Button 
-            variant="ghost" 
-            size="icon" 
-            className="h-6 w-6"
-            onClick={() => setIsCollapsed(!isCollapsed)}
-          >
-            {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
-          </Button>
+        <Button 
+          variant="ghost" 
+          size="icon" 
+          className="h-6 w-6"
+          onClick={() => setIsCollapsed(!isCollapsed)}
+        >
+          {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+        </Button>
         {!isCollapsed && <h2 className="text-xs text-muted-foreground opacity-70">Project tasks</h2>}
         <div className="flex items-center gap-2">
           {!isCollapsed && (
@@ -99,53 +113,53 @@ export function TasksList({ className }: TasksListProps) {
               <Plus className="h-4 w-4" />
             </Button>
           )}
-          
         </div>
       </div>
       <div className="flex-1 overflow-y-auto px-2 py-2 custom-scrollbar min-h-0">
         <div className="space-y-4">
-          {groups.map((group) => (
-            <div key={group.id} className="space-y-1">
-              <div className="flex items-center gap-1 px-1.5">
-                {!isCollapsed && (
-                  <button
-                    onClick={() => toggleGroup(group.id)}
-                    className="p-1 hover:bg-accent rounded-md"
-                  >
-                    {collapsedGroups[group.id] ? (
-                      <ChevronRight className="h-4 w-4" />
-                    ) : (
-                      <ChevronDown className="h-4 w-4" />
-                    )}
-                  </button>
-                )}
-                <div className="flex-1 flex items-center justify-between">
-                  {!isCollapsed && <span className="text-sm font-medium">{group.title}</span>}
-                  <div className="flex items-center gap-1">
-                    
-                    {!isCollapsed && group.id !== "inbox" && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="h-6 w-6">
-                            <MoreVertical className="h-3 w-3" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onClick={() => deleteGroup(group.id)}>
-                            Delete group
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
+          {groups.map((group) => {
+            const groupTasks = projectTasks.filter(task => task.groupId === group.id)
+            if (groupTasks.length === 0) return null
+
+            return (
+              <div key={group.id} className="space-y-1">
+                <div className="flex items-center gap-1 px-1.5">
+                  {!isCollapsed && (
+                    <button
+                      onClick={() => toggleGroup(group.id)}
+                      className="p-1 hover:bg-accent rounded-md"
+                    >
+                      {collapsedGroups[group.id] ? (
+                        <ChevronRight className="h-4 w-4" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4" />
+                      )}
+                    </button>
+                  )}
+                  <div className="flex-1 flex items-center justify-between">
+                    {!isCollapsed && <span className="text-sm font-medium">{group.title}</span>}
+                    <div className="flex items-center gap-1">
+                      {!isCollapsed && group.id !== "inbox" && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-6 w-6">
+                              <MoreVertical className="h-3 w-3" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => deleteGroup(group.id)}>
+                              Delete group
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-              {(!isCollapsed && !collapsedGroups[group.id]) && (
-                <div className="space-y-1">
-                  <TooltipProvider>
-                    {tasks
-                      .filter(task => task.groupId === group.id)
-                      .map((task) => (
+                {(!isCollapsed && !collapsedGroups[group.id]) && (
+                  <div className="space-y-1">
+                    <TooltipProvider>
+                      {groupTasks.map((task) => (
                         <div
                           key={task.id}
                           className={cn(
@@ -195,11 +209,12 @@ export function TasksList({ className }: TasksListProps) {
                           </div>
                         </div>
                       ))}
-                  </TooltipProvider>
-                </div>
-              )}
-            </div>
-          ))}
+                    </TooltipProvider>
+                  </div>
+                )}
+              </div>
+            )
+          })}
         </div>
       </div>
     </div>

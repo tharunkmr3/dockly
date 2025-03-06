@@ -43,7 +43,7 @@ function MainLayoutContent() {
 }
 
 function MainContent({ className }: { className?: string }) {
-  const { addTask, tasks, selectedTaskId, groups } = useTask();
+  const { addTask, tasks, selectedTaskId, groups, selectedProjectId } = useTask();
   const taskRefs = React.useRef<{ [key: string]: HTMLDivElement | null }>({});
   const tasksContainerRef = React.useRef<HTMLDivElement>(null);
 
@@ -54,9 +54,10 @@ function MainContent({ className }: { className?: string }) {
     }
   }, []);
 
-  // Group tasks by groupId
+  // Filter tasks by selected project and group them by groupId
   const groupedTasks = React.useMemo(() => {
-    return tasks.reduce((acc, task) => {
+    const filteredTasks = tasks.filter(task => task.projectId === selectedProjectId);
+    return filteredTasks.reduce((acc, task) => {
       const groupId = task.groupId || 'inbox';
       if (!acc[groupId]) {
         acc[groupId] = [];
@@ -64,7 +65,7 @@ function MainContent({ className }: { className?: string }) {
       acc[groupId].push(task);
       return acc;
     }, {} as { [key: string]: typeof tasks });
-  }, [tasks]);
+  }, [tasks, selectedProjectId]);
 
   // Scroll to selected task
   React.useEffect(() => {

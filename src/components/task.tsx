@@ -446,7 +446,7 @@ export function Task({ className, taskId }: TaskProps) {
         tagInputRef.current?.focus();
       });
     }
-  }, [isSelected]);  // Only depend on selection state
+  }, [isSelected, task, isTitleFocused]);  // Include all dependencies
 
   const handleTitleFocus = () => {
     setIsTitleFocused(true);
@@ -512,7 +512,7 @@ export function Task({ className, taskId }: TaskProps) {
                   }}
                   className="flex items-center gap-2"
                 >
-                  <Circle className={cn("h-4 w-4", getStatusColor(option.value as "completed" | "in-progress" | "blocked"))} />
+                  <Circle className={cn("h-1 w-1", getStatusColor(option.value as "completed" | "in-progress" | "blocked"))} />
                   {option.label}
                 </DropdownMenuItem>
               ))}
