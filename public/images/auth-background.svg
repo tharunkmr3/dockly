@@ -1,0 +1,33 @@
+<svg width="1000" height="1000" viewBox="0 0 1000 1000" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1000" height="1000" fill="#EBF8FF"/>
+  <path d="M0 0L1000 0L1000 1000L0 1000L0 0Z" fill="url(#paint0_linear)"/>
+  <g opacity="0.6">
+    <path d="M823.5 377C857.5 377 885 349.5 885 315.5C885 281.5 857.5 254 823.5 254C789.5 254 762 281.5 762 315.5C762 349.5 789.5 377 823.5 377Z" fill="#4299E1"/>
+    <path d="M176.5 623C210.5 623 238 595.5 238 561.5C238 527.5 210.5 500 176.5 500C142.5 500 115 527.5 115 561.5C115 595.5 142.5 623 176.5 623Z" fill="#4299E1"/>
+    <path d="M500 254C534 254 561.5 226.5 561.5 192.5C561.5 158.5 534 131 500 131C466 131 438.5 158.5 438.5 192.5C438.5 226.5 466 254 500 254Z" fill="#4299E1"/>
+    <path d="M500 869C534 869 561.5 841.5 561.5 807.5C561.5 773.5 534 746 500 746C466 746 438.5 773.5 438.5 807.5C438.5 841.5 466 869 500 869Z" fill="#4299E1"/>
+  </g>
+  <g opacity="0.8">
+    <rect x="200" y="300" width="600" height="400" rx="20" fill="white"/>
+    <rect x="250" y="350" width="500" height="40" rx="5" fill="#EBF8FF"/>
+    <rect x="250" y="410" width="500" height="40" rx="5" fill="#EBF8FF"/>
+    <rect x="250" y="470" width="500" height="40" rx="5" fill="#EBF8FF"/>
+    <rect x="250" y="530" width="500" height="40" rx="5" fill="#EBF8FF"/>
+    <rect x="250" y="590" width="240" height="60" rx="5" fill="#4299E1"/>
+  </g>
+  <g opacity="0.6">
+    <path d="M200 700L250 750L300 700" stroke="#4299E1" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M700 700L750 750L800 700" stroke="#4299E1" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M450 700L500 750L550 700" stroke="#4299E1" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <g opacity="0.4">
+    <path d="M100 200L150 250L200 200" stroke="#4299E1" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M800 200L850 250L900 200" stroke="#4299E1" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <defs>
+    <linearGradient id="paint0_linear" x1="500" y1="0" x2="500" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#BEE3F8" stop-opacity="0"/>
+      <stop offset="1" stop-color="#3182CE" stop-opacity="0.3"/>
+    </linearGradient>
+  </defs>
+</svg> 
