@@ -17,13 +17,13 @@ import Link from '@tiptap/extension-link'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Bold as BoldIcon, Italic as ItalicIcon, Strikethrough, Code as CodeIcon, 
-         List, ListOrdered, CheckSquare, Heading1, Heading2, Heading3, Link as LinkIcon, Highlighter, X, Trash2, Circle, ImageIcon } from "lucide-react"
+         List, ListOrdered, CheckSquare, Heading1, Heading2, Heading3, Link as LinkIcon, Highlighter, X, Trash2, ImageIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Separator } from "@/components/ui/separator"
 import { Toggle } from "@/components/ui/toggle"
 import { Input } from "@/components/ui/input"
 import { useTask } from "@/contexts/TaskContext"
-import type { Task } from "@/contexts/TaskContext"
+import type { Database } from "@/types/database.types"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -32,45 +32,71 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+
+type Task = Database['public']['Tables']['tasks']['Row'] & {
+  tags?: string[];
+  cursorPosition?: number;
+  status: "todo" | "in_progress" | "completed" | "blocked";
+};
 
 interface TaskProps {
   className?: string
   taskId: string
+  isSelected?: boolean
 }
 
 const statusOptions = [
-  { value: "in-progress", label: "In Progress" },
+  { value: "todo", label: "Yet To Do" },
+  { value: "in_progress", label: "In Progress" },
   { value: "completed", label: "Completed" },
   { value: "blocked", label: "Blocked" },
 ]
 
-const getStatusColor = (status: "completed" | "in-progress" | "blocked") => {
+const getStatusColor = (status: Task['status']) => {
   switch (status) {
     case "completed":
-      return "text-green-500 fill-green-500"
-    case "in-progress":
-      return "text-yellow-500 fill-yellow-500"
+      return "bg-green-500"
+    case "in_progress":
+      return "bg-yellow-500"
     case "blocked":
-      return "text-red-500 fill-red-500"
+      return "bg-red-500"
+    case "todo":
+    default:
+      return "bg-gray-500"
   }
 }
 
-const getStatusText = (status: "completed" | "in-progress" | "blocked") => {
+const getStatusText = (status: Task['status']) => {
   switch (status) {
     case "completed":
-      return "Ready"
-    case "in-progress":
+      return "Completed"
+    case "in_progress":
       return "In Progress"
     case "blocked":
-      return "Due Date Past"
+      return "Blocked"
+    case "todo":
+    default:
+      return "Yet To Do"
   }
 }
 
-export function Task({ className, taskId }: TaskProps) {
-  const { tasks, updateTask, addTag, selectTask, deleteTask, selectedTaskId, availableTags } = useTask()
+export function Task({ className, taskId, isSelected = false }: TaskProps) {
+  const { tasks, updateTask, addTag, selectTask, deleteTask, availableTags } = useTask()
   const task = tasks.find(t => t.id === taskId)
   const [title, setTitle] = React.useState("")
   const [isTitleFocused, setIsTitleFocused] = React.useState(false)
+  const [isNewTask, setIsNewTask] = React.useState(false)
   const [tagInput, setTagInput] = React.useState("")
   const [tagSuggestions, setTagSuggestions] = React.useState<string[]>([])
   const [selectedSuggestionIndex, setSelectedSuggestionIndex] = React.useState(-1)
@@ -79,7 +105,6 @@ export function Task({ className, taskId }: TaskProps) {
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const titleUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
   const editorUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
-  const isSelected = selectedTaskId === taskId
 
   const debouncedTitleUpdate = React.useCallback(
     (newTitle: string) => {
@@ -132,12 +157,16 @@ export function Task({ className, taskId }: TaskProps) {
     }
   }
 
-  const handleStatusChange = (value: string) => {
+  const handleStatusChange = async (value: string) => {
     if (task) {
-      updateTask({
-        ...task,
-        status: value as "completed" | "in-progress" | "blocked"
-      })
+      try {
+        await updateTask({
+          ...task,
+          status: value as Task['status']
+        });
+      } catch (error) {
+        console.error('Error updating task status:', error);
+      }
     }
   }
 
@@ -147,13 +176,14 @@ export function Task({ className, taskId }: TaskProps) {
       e.preventDefault()
     }
     const tagsToAdd = tagValue.split(',').map(tag => tag.trim()).filter(tag => tag)
-    if (tagsToAdd.length > 0) {
+    if (tagsToAdd.length > 0 && task) {
       tagsToAdd.forEach(tag => {
         addTag(tag)
-        if (task && !task.tags.includes(tag)) {
+        const currentTags = task.tags || [];
+        if (!currentTags.includes(tag)) {
           updateTask({
             ...task,
-            tags: [...task.tags, tag]
+            tags: [...currentTags, tag]
           })
         }
       })
@@ -178,10 +208,11 @@ export function Task({ className, taskId }: TaskProps) {
     }
 
     // Show suggestions only if there's input and it doesn't end with a comma
-    if (value.trim() && !value.endsWith(',')) {
+    if (value.trim() && !value.endsWith(',') && task) {
+      const currentTags = task.tags || [];
       const suggestions = availableTags.filter(tag => 
         tag.toLowerCase().includes(value.toLowerCase()) && 
-        !task?.tags.includes(tag)
+        !currentTags.includes(tag)
       )
       setTagSuggestions(suggestions)
       setSelectedSuggestionIndex(-1)
@@ -213,9 +244,10 @@ export function Task({ className, taskId }: TaskProps) {
 
   const handleTagRemove = (tagToRemove: string) => {
     if (task) {
+      const currentTags = task.tags || [];
       updateTask({
         ...task,
-        tags: task.tags.filter(tag => tag !== tagToRemove)
+        tags: currentTags.filter(tag => tag !== tagToRemove)
       })
     }
   }
@@ -258,7 +290,7 @@ export function Task({ className, taskId }: TaskProps) {
         emptyEditorClass: 'text-sm text-muted-foreground',
       }),
     ],
-    content: task?.description || '',
+    content: task?.description?.replace(/<!--metadata:.*?-->/, '') || '',
     editorProps: {
       attributes: {
         class: 'prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[200px] text-sm prose-img:max-w-full prose-img:h-auto prose-img:my-4 prose-img:rounded-lg',
@@ -284,7 +316,7 @@ export function Task({ className, taskId }: TaskProps) {
       editorUpdateTimeoutRef.current = setTimeout(() => {
         if (task) {
           const currentContent = editor.getHTML()
-          if (currentContent !== task.description) {
+          if (currentContent !== task.description?.replace(/<!--metadata:.*?-->/, '')) {
             updateTask({
               ...task,
               description: currentContent,
@@ -359,27 +391,32 @@ export function Task({ className, taskId }: TaskProps) {
     }
   }, [])
 
-  // Effect for updating title
+  // Effect for updating title and detecting new task
   React.useEffect(() => {
     if (task) {
       setTitle(task.title)
+      setIsNewTask(task.title === "Untitled Task")
     } else {
       setTitle("")
+      setIsNewTask(false)
     }
   }, [task])
 
   // Effect for focusing the title input on new untitled tasks
   React.useEffect(() => {
-    if (task?.title === "Untitled Task") {
-      // Use requestAnimationFrame to ensure DOM is ready
-      requestAnimationFrame(() => {
+    if (isNewTask && titleInputRef.current) {
+      // Ensure this runs after React's commit phase
+      const timeoutId = setTimeout(() => {
         if (titleInputRef.current) {
-          titleInputRef.current.focus();
-          titleInputRef.current.select();
+          titleInputRef.current.focus()
+          titleInputRef.current.select()
+          setIsTitleFocused(true)
         }
-      });
+      }, 50) // Slightly longer delay to ensure it runs after other effects
+      
+      return () => clearTimeout(timeoutId)
     }
-  }, [task?.id, task?.title]);
+  }, [isNewTask])
 
   // Effect for updating editor content
   React.useEffect(() => {
@@ -393,20 +430,14 @@ export function Task({ className, taskId }: TaskProps) {
 
   // Effect for focusing tag input when task is selected
   React.useEffect(() => {
-    // Only focus tag input if task exists, is selected, not a new task, and title is not being edited
-    const shouldFocusTagInput = 
-      isSelected && 
-      task && 
-      task.title !== "Untitled Task" && 
-      !isTitleFocused;
-
-    if (shouldFocusTagInput && tagInputRef.current) {
-      // Use requestAnimationFrame to ensure DOM is ready
-      requestAnimationFrame(() => {
-        tagInputRef.current?.focus();
-      });
+    if (!isNewTask && isSelected && task && !isTitleFocused && tagInputRef.current) {
+      const timeoutId = setTimeout(() => {
+        tagInputRef.current?.focus()
+      }, 0)
+      
+      return () => clearTimeout(timeoutId)
     }
-  }, [isSelected, task, isTitleFocused]);
+  }, [isSelected, task, isTitleFocused, isNewTask])
 
   const handleTitleFocus = () => {
     setIsTitleFocused(true);
@@ -464,9 +495,9 @@ export function Task({ className, taskId }: TaskProps) {
               <Button
                 variant="ghost"
                 size="sm"
-                className="p-0 hover:bg-neutral-800/50 gap-2"
+                className="p-0 hover:bg-neutral-800/50 gap-2 text-left"
               >
-                <Circle className={cn("h-2 w-2", getStatusColor(task.status))} /> <span className="text-xs text-muted-foreground">{getStatusText(task.status)}</span>
+                <span className={cn("h-2 w-2 rounded-full inline-block", getStatusColor(task.status))} /> <span className="text-xs text-muted-foreground">{getStatusText(task.status)}</span>
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -479,29 +510,50 @@ export function Task({ className, taskId }: TaskProps) {
                   }}
                   className="flex items-center gap-2"
                 >
-                  <Circle className={cn("h-1 w-1", getStatusColor(option.value as "completed" | "in-progress" | "blocked"))} />
+                  <span className={cn("h-2 w-2 rounded-full inline-block", getStatusColor(option.value as Task['status']))} />
                   {option.label}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={(e) => {
-              e.stopPropagation()
-              deleteTask(taskId)
-            }}
-            className="h-8 px-3 text-red-500 hover:text-red-400 hover:bg-red-500/10"
-          >
-            <Trash2 className="h-4 w-4" />
-          </Button>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-8 px-3 text-red-500 hover:text-red-400 hover:bg-red-500/10"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent onClick={(e) => e.stopPropagation()}>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete Task</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Are you sure you want to delete this task? This action cannot be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel onClick={(e) => e.stopPropagation()}>Cancel</AlertDialogCancel>
+                <AlertDialogAction 
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    deleteTask(taskId);
+                  }}
+                  className="bg-red-500 hover:bg-red-600"
+                >
+                  Delete
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
       </div>
 
-      {(task.tags.length > 0 || isSelected) && (
+      {((task?.tags?.length ?? 0) > 0 || isSelected) && (
         <div className="flex flex-wrap gap-1 items-center">
-          {task.tags.map((tag, index) => (
+          {task?.tags?.map((tag, index) => (
             <Badge 
               key={`${taskId}-${tag}-${index}`} 
               variant="secondary" 
@@ -664,7 +716,7 @@ export function Task({ className, taskId }: TaskProps) {
           </>
         ) : (
           <div className="prose prose-sm dark:prose-invert max-w-none border-0 text-sm h-auto prose-img:max-w-full prose-img:h-auto prose-img:my-4 prose-img:rounded-lg">
-            <div dangerouslySetInnerHTML={{ __html: task.description || '<div class="text-sm text-muted-foreground">Add your description here...</div>' }} />
+            <div dangerouslySetInnerHTML={{ __html: task.description?.replace(/<!--metadata:.*?-->/, '') || '<div class="text-sm text-muted-foreground">Add your description here...</div>' }} />
           </div>
         )}
       </div>

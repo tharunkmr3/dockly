@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { getSupabaseClient } from '@/lib/supabase';
-import { Session, User, AuthError } from '@supabase/supabase-js';
+import { supabase } from '@/lib/supabase';
+import { Session, User, AuthError, AuthChangeEvent } from '@supabase/supabase-js';
 import { toast } from "sonner";
 
 export function useAuth() {
@@ -16,7 +16,6 @@ export function useAuth() {
     const getSession = async () => {
       setLoading(true);
       try {
-        const supabase = getSupabaseClient();
         const { data, error } = await supabase.auth.getSession();
         
         if (error) {
@@ -37,9 +36,8 @@ export function useAuth() {
     getSession();
 
     // Listen for auth changes
-    const supabase = getSupabaseClient();
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
+      (event: AuthChangeEvent, session: Session | null) => {
         setSession(session);
         setUser(session?.user ?? null);
         setLoading(false);
@@ -58,17 +56,10 @@ export function useAuth() {
     setError(null);
     
     try {
-      const supabase = getSupabaseClient();
-      // Use tauri:// scheme for desktop app, fallback to http(s) for web
-      const redirectUrl = typeof window !== 'undefined' && 'Deno' in window 
-        ? 'tauri://verification'
-        : `${window.location.origin}/verification`;
-
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
-          emailRedirectTo: redirectUrl,
           data: {
             name: name,
           }
@@ -112,7 +103,6 @@ export function useAuth() {
     setError(null);
     
     try {
-      const supabase = getSupabaseClient();
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password,
@@ -151,7 +141,6 @@ export function useAuth() {
     setError(null);
     
     try {
-      const supabase = getSupabaseClient();
       const { error } = await supabase.auth.signOut();
       
       if (error) {
@@ -175,13 +164,7 @@ export function useAuth() {
     setError(null);
     
     try {
-      const supabase = getSupabaseClient();
-      const redirectUrl = typeof window !== 'undefined' && 'Deno' in window 
-        ? 'tauri://reset-password'
-        : `${window.location.origin}/reset-password`;
-      
       const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: redirectUrl,
       });
       
       if (error) {
@@ -212,17 +195,11 @@ export function useAuth() {
     setError(null);
     
     try {
-      const supabase = getSupabaseClient();
       if (!user?.email) {
         throw new Error('No email address found');
       }
 
-      const redirectUrl = typeof window !== 'undefined' && 'Deno' in window 
-        ? 'tauri://verification'
-        : `${window.location.origin}/verification`;
-
       const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
-        redirectTo: redirectUrl,
       });
       
       if (error) {
@@ -253,7 +230,6 @@ export function useAuth() {
     setError(null);
     
     try {
-      const supabase = getSupabaseClient();
       const { error } = await supabase.auth.updateUser({
         password: password,
       });

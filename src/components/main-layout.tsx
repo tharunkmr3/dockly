@@ -43,7 +43,7 @@ function MainLayoutContent() {
 }
 
 function MainContent({ className }: { className?: string }) {
-  const { addTask, tasks, selectedTaskId, groups, selectedProjectId } = useTask();
+  const { addTask, tasks, selectedTaskId, selectedProjectId, selectTask } = useTask();
   const taskRefs = React.useRef<{ [key: string]: HTMLDivElement | null }>({});
   const tasksContainerRef = React.useRef<HTMLDivElement>(null);
 
@@ -54,17 +54,9 @@ function MainContent({ className }: { className?: string }) {
     }
   }, []);
 
-  // Filter tasks by selected project and group them by groupId
-  const groupedTasks = React.useMemo(() => {
-    const filteredTasks = tasks.filter(task => task.projectId === selectedProjectId);
-    return filteredTasks.reduce((acc, task) => {
-      const groupId = task.groupId || 'inbox';
-      if (!acc[groupId]) {
-        acc[groupId] = [];
-      }
-      acc[groupId].push(task);
-      return acc;
-    }, {} as { [key: string]: typeof tasks });
+  // Filter tasks by selected project
+  const filteredTasks = React.useMemo(() => {
+    return tasks.filter(task => task.project_id === selectedProjectId);
   }, [tasks, selectedProjectId]);
 
   // Scroll to selected task
@@ -97,30 +89,20 @@ function MainContent({ className }: { className?: string }) {
             className="flex-1 overflow-y-auto custom-scrollbar"
           >
             <div className="p-4 md:p-4 pb-24">
-              {groups.map((group) => {
-                const groupTasks = groupedTasks[group.id] || [];
-                if (groupTasks.length === 0) return null;
-                
-                return (
-                  <div key={group.id} className="mb-8">
-                    <h1 className="text-2xl font-semibold mb-4 text-neutral-200">{group.title}</h1>
-                    <div className="space-y-4">
-                      {groupTasks.map((task) => (
-                        <React.Fragment key={task.id}>
-                          <div 
-                            ref={(el) => setTaskRef(el, task.id)}
-                            className={cn(
-                              "rounded-lg transition-colors bg-neutral-800/50 shadow-lg"
-                            )}
-                          >
-                            <Task taskId={task.id} />
-                          </div>
-                        </React.Fragment>
-                      ))}
+              <div className="space-y-4">
+                {filteredTasks.map((task) => (
+                  <React.Fragment key={task.id}>
+                    <div 
+                      ref={(el) => setTaskRef(el, task.id)}
+                      className={cn(
+                        "rounded-lg transition-colors bg-neutral-800/50 shadow-lg"
+                      )}
+                    >
+                      <Task taskId={task.id} isSelected={task.id === selectedTaskId} />
                     </div>
-                  </div>
-                );
-              })}
+                  </React.Fragment>
+                ))}
+              </div>
             </div>
           </div>
           <div className="absolute bottom-0 left-0 right-0 py-4 md:py-6 bg-gradient-to-t from-neutral-900 to-transparent">
@@ -129,7 +111,15 @@ function MainContent({ className }: { className?: string }) {
                 variant="default" 
                 size="lg"
                 className="shadow-lg hover:shadow-xl transition-shadow bg-neutral-800 text-foreground hover:bg-neutral-700/70 rounded-full w-full md:w-auto"
-                onClick={() => addTask("inbox")}
+                onClick={async () => {
+                  if (selectedProjectId) {
+                    const newTask = await addTask(selectedProjectId);
+                    if (newTask) {
+                      // Auto-select the newly created task
+                      selectTask(newTask.id);
+                    }
+                  }
+                }}
               >
                 <Plus className="h-5 w-5 mr-2" />
                 Add new task

@@ -10,7 +10,8 @@ import {
   ChevronsUpDown,
   Folder,
   Search,
-  Plus
+  Plus,
+  Trash2
 } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
@@ -41,10 +42,25 @@ import { useTask } from "@/contexts/TaskContext"
 import { Button } from "./ui/button"
 import { useAuthContext } from "@/contexts/AuthContext"
 import { toast } from "sonner"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 
-export function SearchForm({ ...props }: React.ComponentProps<"form">) {
+export function SearchForm({ onSearch, ...props }: React.ComponentProps<"form"> & { onSearch: (query: string) => void }) {
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+  };
+
   return (
-    <form {...props}>
+    <form onSubmit={handleSubmit} {...props}>
       <SidebarGroup className="py-0">
         <SidebarGroupContent className="relative">
           <Label htmlFor="search" className="sr-only">
@@ -54,6 +70,7 @@ export function SearchForm({ ...props }: React.ComponentProps<"form">) {
             id="search"
             placeholder="Search projects"
             className="pl-8 bg-neutral-800 rounded-lg focus-visible:ring-0.5 focus-visible:ring-offset-0.5 h-8"
+            onChange={(e) => onSearch(e.target.value)}
           />
           <Search className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 select-none opacity-50" />
         </SidebarGroupContent>
@@ -154,12 +171,24 @@ export function S_Footer({ className }: { className?: string }) {
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { state, isMobile, setOpenMobile } = useSidebar();
-  const { projects, selectedProjectId, selectProject, addProject, updateProject } = useTask();
+  const { projects, selectedProjectId, selectProject, addProject, updateProject, deleteProject } = useTask();
   const [editingProjectId, setEditingProjectId] = React.useState<string | null>(null);
   const [editingName, setEditingName] = React.useState("");
+  const [searchQuery, setSearchQuery] = React.useState("");
   const editInputRef = React.useRef<HTMLInputElement>(null);
   
   const shouldHide = !isMobile && state === "collapsed";
+
+  // Filter projects based on search query
+  const filteredProjects = React.useMemo(() => {
+    const sorted = [...projects].sort((a, b) => 
+      new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+    if (!searchQuery.trim()) return sorted;
+    return sorted.filter(project => 
+      project.title.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+  }, [projects, searchQuery]);
 
   // Reset mobile sidebar state when transitioning to mobile view
   React.useEffect(() => {
@@ -168,10 +197,28 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     }
   }, [isMobile, setOpenMobile]);
 
-  const handleAddProject = () => {
-    const newProject = addProject("New Project");
+  const handleAddProject = async () => {
+    // Find projects with the same base name "New Project"
+    const baseTitle = "New Project";
+    const similarProjects = projects.filter(p => 
+      p.title === baseTitle || p.title.match(new RegExp(`^${baseTitle} \\(\\d+\\)$`))
+    );
+
+    let newTitle = baseTitle;
+    if (similarProjects.length > 0) {
+      // Find the highest number used
+      const numbers = similarProjects
+        .map(p => {
+          const match = p.title.match(/\((\d+)\)$/);
+          return match ? parseInt(match[1]) : 0;
+        });
+      const highestNumber = Math.max(...numbers, 0);
+      newTitle = `${baseTitle} (${highestNumber + 1})`;
+    }
+
+    const newProject = await addProject(newTitle);
     setEditingProjectId(newProject.id);
-    setEditingName("New Project");
+    setEditingName(newTitle);
     selectProject(newProject.id);
     // Focus the input after it's rendered
     setTimeout(() => {
@@ -254,7 +301,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           "transition-opacity duration-200 pointer-events-auto [data-tauri-drag-region=false]",
           shouldHide && "opacity-0"
         )}>
-          <SearchForm />
+          <SearchForm onSearch={setSearchQuery} />
         </div>
       </SidebarHeader>
       <SidebarContent className="flex-1 overflow-y-auto">
@@ -264,7 +311,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
               "transition-opacity duration-200 py-0",
               shouldHide && "opacity-0"
             )}>
-              Projects
+              Projects {filteredProjects.length !== projects.length && `(${filteredProjects.length})`}
             </SidebarGroupLabel>
             <Button
               variant="ghost"
@@ -281,56 +328,98 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
           </div>
           <SidebarGroupContent>
             <SidebarMenu>
-              {projects.map((project) => (
+              {filteredProjects.map((project) => (
                 <SidebarMenuItem key={project.id}>
                   <SidebarMenuButton 
                     asChild
                     tooltip={shouldHide ? project.title : undefined}
                     data-active={project.id === selectedProjectId}
                   >
-                    <button
-                      onClick={() => selectProject(project.id)}
-                      onDoubleClick={() => handleStartEditing(project)}
-                      className={cn(
-                        "flex items-center gap-2 w-full",
-                        "transition-colors duration-200",
-                        "hover:bg-neutral-800/50 rounded-lg px-2 py-1.5",
-                        project.id === selectedProjectId ? "bg-neutral-800 text-foreground" : "text-muted-foreground"
-                      )}
-                    >
-                      <div className={cn(
-                        "transition-transform duration-300",
-                        shouldHide && "transform translate-x-4"
-                      )}>
-                        <Folder className={cn(
-                          "size-4",
-                          project.id === selectedProjectId && "text-foreground"
-                        )} />
-                      </div>
-                      {editingProjectId === project.id ? (
-                        <Input
-                          ref={editInputRef}
-                          value={editingName}
-                          onChange={(e) => setEditingName(e.target.value)}
-                          onBlur={handleFinishEditing}
-                          onKeyDown={handleKeyDown}
-                          onClick={(e) => e.stopPropagation()}
-                          className={cn(
-                            "h-6 px-1 py-0 bg-neutral-900",
-                            "focus-visible:ring-0 focus-visible:ring-offset-0",
-                            "text-sm"
-                          )}
-                        />
-                      ) : (
-                        <span className={cn(
-                          "transition-opacity duration-200",
-                          shouldHide && "opacity-0",
-                          project.id === selectedProjectId && "font-medium"
+                    <div className="group relative">
+                      <div
+                        onClick={() => selectProject(project.id)}
+                        onDoubleClick={() => handleStartEditing(project)}
+                        className={cn(
+                          "flex items-center gap-2 w-full relative",
+                          "transition-colors duration-200",
+                          "hover:bg-neutral-800/50 rounded-lg px-2 py-1.5",
+                          project.id === selectedProjectId ? "bg-neutral-800 text-foreground" : "text-muted-foreground",
+                          "group/project cursor-pointer"
+                        )}
+                      >
+                        <div className={cn(
+                          "transition-transform duration-300",
+                          shouldHide && "transform translate-x-4"
                         )}>
-                          {project.title}
-                        </span>
-                      )}
-                    </button>
+                          <Folder className={cn(
+                            "size-4",
+                            project.id === selectedProjectId && "text-foreground"
+                          )} />
+                        </div>
+                        {editingProjectId === project.id ? (
+                          <Input
+                            ref={editInputRef}
+                            value={editingName}
+                            onChange={(e) => setEditingName(e.target.value)}
+                            onBlur={handleFinishEditing}
+                            onKeyDown={handleKeyDown}
+                            onClick={(e) => e.stopPropagation()}
+                            className={cn(
+                              "h-6 px-1 py-0 bg-neutral-900",
+                              "focus-visible:ring-0 focus-visible:ring-offset-0",
+                              "text-sm"
+                            )}
+                          />
+                        ) : (
+                          <span className={cn(
+                            "transition-opacity duration-200",
+                            shouldHide && "opacity-0",
+                            project.id === selectedProjectId && "font-medium"
+                          )}>
+                            {project.title}
+                          </span>
+                        )}
+                        {!shouldHide && !editingProjectId && (
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className={cn(
+                                  "absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 opacity-0 group-hover/project:opacity-100 transition-opacity",
+                                  "hover:bg-red-500/10 hover:text-red-400"
+                                )}
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Delete Project</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  Are you sure you want to delete &ldquo;{project.title}&rdquo;? This action cannot be undone and will delete all tasks within this project.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel onClick={(e) => e.stopPropagation()}>
+                                  Cancel
+                                </AlertDialogCancel>
+                                <AlertDialogAction
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    deleteProject(project.id);
+                                  }}
+                                  className="bg-red-500 hover:bg-red-600"
+                                >
+                                  Delete Project
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        )}
+                      </div>
+                    </div>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}

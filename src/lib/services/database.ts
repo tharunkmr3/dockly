@@ -1,0 +1,231 @@
+import { createClient } from '@supabase/supabase-js'
+import type { Database } from '@/types/database.types'
+
+const supabase = createClient<Database>(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+)
+
+type Project = Database['public']['Tables']['projects']['Row']
+type Task = Database['public']['Tables']['tasks']['Row']
+type TaskData = Database['public']['Tables']['task_data']['Row']
+
+export class DatabaseService {
+  // Projects
+  static async getProjects(): Promise<Project[]> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { data, error } = await supabase
+      .from('projects')
+      .select('*')
+      .order('created_at', { ascending: false })
+
+    if (error) throw error
+    return data
+  }
+
+  static async createProject(title: string): Promise<Project> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { data, error } = await supabase
+      .from('projects')
+      .insert({ title, user_id: user.id })
+      .select()
+      .single()
+
+    if (error) throw error
+    return data
+  }
+
+  static async updateProject(id: string, data: Partial<Project>): Promise<void> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { error } = await supabase
+      .from('projects')
+      .update(data)
+      .eq('id', id)
+      .eq('user_id', user.id)
+
+    if (error) throw error
+  }
+
+  static async deleteProject(id: string): Promise<void> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { error } = await supabase
+      .from('projects')
+      .delete()
+      .eq('id', id)
+      .eq('user_id', user.id)
+
+    if (error) throw error
+  }
+
+  // Tasks
+  static async getAllTasks(): Promise<Task[]> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { data, error } = await supabase
+      .from('tasks')
+      .select('*')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+
+    if (error) throw error
+    return data
+  }
+
+  static async getTasks(projectId: string): Promise<Task[]> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { data, error } = await supabase
+      .from('tasks')
+      .select('*')
+      .eq('project_id', projectId)
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+
+    if (error) throw error
+    return data
+  }
+
+  static async createTask(projectId: string, title: string): Promise<Task> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { data, error } = await supabase
+      .from('tasks')
+      .insert({ 
+        project_id: projectId, 
+        title,
+        user_id: user.id,
+        status: 'todo',
+        priority: 'medium'
+      })
+      .select()
+      .single()
+
+    if (error) throw error
+    return data
+  }
+
+  static async updateTask(id: string, data: Partial<Task>): Promise<void> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    // Ensure status is one of the allowed values
+    if (data.status && !['todo', 'in_progress', 'completed', 'blocked'].includes(data.status)) {
+      throw new Error("Invalid status value")
+    }
+
+    const { error } = await supabase
+      .from('tasks')
+      .update(data)
+      .eq('id', id)
+      .eq('user_id', user.id)
+
+    if (error) throw error
+  }
+
+  static async deleteTask(id: string): Promise<void> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { error } = await supabase
+      .from('tasks')
+      .delete()
+      .eq('id', id)
+      .eq('user_id', user.id)
+
+    if (error) throw error
+  }
+
+  // Task Data
+  static async getTaskData(taskId: string): Promise<TaskData[]> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { data, error } = await supabase
+      .from('task_data')
+      .select('*')
+      .eq('task_id', taskId)
+      .order('order', { ascending: true })
+
+    if (error) throw error
+    return data
+  }
+
+  static async createTaskData(
+    taskId: string,
+    type: TaskData['type'],
+    content: TaskData['content'],
+    order?: number
+  ): Promise<TaskData> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { data, error } = await supabase
+      .from('task_data')
+      .insert([{
+        task_id: taskId,
+        type,
+        content,
+        order: order || 0
+      }])
+      .select()
+      .single()
+
+    if (error) throw error
+    return data
+  }
+
+  static async updateTaskData(id: string, updates: Partial<TaskData>): Promise<TaskData> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { data, error } = await supabase
+      .from('task_data')
+      .update(updates)
+      .eq('id', id)
+      .select()
+      .single()
+
+    if (error) throw error
+    return data
+  }
+
+  static async deleteTaskData(id: string): Promise<void> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { error } = await supabase
+      .from('task_data')
+      .delete()
+      .eq('id', id)
+
+    if (error) throw error
+  }
+
+  static async reorderTaskData(taskData: { id: string; order: number }[]): Promise<void> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { error } = await supabase
+      .from('task_data')
+      .upsert(
+        taskData.map(({ id, order }) => ({
+          id,
+          order,
+          updated_at: new Date().toISOString()
+        }))
+      )
+
+    if (error) throw error
+  }
+} 

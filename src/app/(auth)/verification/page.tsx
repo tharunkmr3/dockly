@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { ArrowLeft, Loader2, CheckCircle2, Mail } from "lucide-react";
-import { getSupabaseClient } from "@/lib/supabase";
+import { supabase } from "@/lib/supabase";
 
 export default function VerificationPage() {
   const [isVerifying, setIsVerifying] = useState(true);
@@ -18,7 +18,6 @@ export default function VerificationPage() {
   useEffect(() => {
     const checkVerification = async () => {
       try {
-        const supabase = getSupabaseClient();
         const { data: { session }, error } = await supabase.auth.getSession();
         
         if (error) {

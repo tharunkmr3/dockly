@@ -1,6 +1,7 @@
 'use client';
 
-import { Search, Share2 } from 'lucide-react';
+import * as React from "react";
+import { Search, Share2, Loader2 } from 'lucide-react';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -26,9 +27,65 @@ interface ProjectHeaderProps {
 
 export function ProjectHeader({ className }: ProjectHeaderProps) {
     const { state } = useSidebar();
-    const { projects, selectedProjectId } = useTask();
+    const { projects, tasks, selectedProjectId, selectProject, selectTask, isSaving } = useTask();
+    const [searchQuery, setSearchQuery] = React.useState("");
+    const searchResultsRef = React.useRef<HTMLDivElement>(null);
   
     const currentProject = projects.find(p => p.id === selectedProjectId);
+
+    // Group tasks by project for search results
+    const searchResults = React.useMemo(() => {
+      if (!searchQuery.trim()) return [];
+      
+      const query = searchQuery.toLowerCase();
+      const results: { projectId: string; projectTitle: string; tasks: typeof tasks }[] = [];
+      
+      // Create a map of project tasks
+      const projectTasksMap = new Map<string, typeof tasks>();
+      
+      // First, filter all tasks that match the search query
+      const matchingTasks = tasks.filter(task => 
+        task.title.toLowerCase().includes(query)
+      );
+
+      // Group matching tasks by their project
+      matchingTasks.forEach(task => {
+        const projectTasks = projectTasksMap.get(task.project_id) || [];
+        projectTasksMap.set(task.project_id, [...projectTasks, task]);
+      });
+
+      // Convert map to results array
+      projectTasksMap.forEach((projectTasks, projectId) => {
+        const project = projects.find(p => p.id === projectId);
+        if (project) {
+          results.push({
+            projectId: project.id,
+            projectTitle: project.title,
+            tasks: projectTasks
+          });
+        }
+      });
+      
+      return results;
+    }, [searchQuery, projects, tasks]);
+
+    const handleTaskSelect = (projectId: string, taskId: string) => {
+      selectProject(projectId);
+      selectTask(taskId);
+      setSearchQuery("");
+    };
+
+    // Close search results when clicking outside
+    React.useEffect(() => {
+      const handleClickOutside = (event: MouseEvent) => {
+        if (searchResultsRef.current && !searchResultsRef.current.contains(event.target as Node)) {
+          setSearchQuery("");
+        }
+      };
+
+      document.addEventListener("mousedown", handleClickOutside);
+      return () => document.removeEventListener("mousedown", handleClickOutside);
+    }, []);
   
     return (
         <header className={cn(
@@ -65,13 +122,57 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
               </Breadcrumb>
             </div>
             <div className="flex items-center gap-2 pointer-events-auto [data-tauri-drag-region=false]">
+              {isSaving && (
+                <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <span>Saving</span>
+                </div>
+              )}
               <div className="relative max-w-sm w-72">
                 <Search className="absolute left-2 top-1/2 h-3 w-4 -translate-y-1/2 text-muted-foreground rounded-lg" />
                 <Input
                   type="search"
                   placeholder="Search tasks..."
                   className="pl-8 bg-neutral-800 rounded-lg focus-visible:ring-0.5 focus-visible:ring-offset-0.5 h-8"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
                 />
+                {searchResults.length > 0 && searchQuery.trim() && (
+                  <div 
+                    ref={searchResultsRef}
+                    className="absolute top-full left-0 right-0 mt-1 bg-neutral-900 border border-border rounded-lg shadow-lg overflow-hidden max-h-[300px] overflow-y-auto"
+                  >
+                    {searchResults.map(({ projectId, projectTitle, tasks }) => (
+                      <div key={projectId} className="py-1">
+                        <div className="px-2 py-1 text-xs font-medium text-muted-foreground bg-neutral-800/50">
+                          {projectTitle}
+                        </div>
+                        {tasks.map((task) => (
+                          <div
+                            key={task.id}
+                            onClick={() => handleTaskSelect(projectId, task.id)}
+                            className="flex items-center gap-2 px-2 py-1.5 hover:bg-neutral-800 cursor-pointer"
+                          >
+                            <div className={cn(
+                              "w-4 h-4 rounded-full border flex items-center justify-center",
+                              task.status === "completed" ? "border-green-500 bg-green-500" : "border-neutral-500"
+                            )}>
+                              {task.status === "completed" && (
+                                <Search className="h-3 w-3 text-background" />
+                              )}
+                            </div>
+                            <span className={cn(
+                              "text-sm",
+                              task.status === "completed" && "line-through text-muted-foreground"
+                            )}>
+                              {task.title}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
               <Button variant="outline" className="shrink-0 h-8">
                 <Share2 className="h-4" /> 
