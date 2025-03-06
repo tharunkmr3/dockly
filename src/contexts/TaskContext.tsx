@@ -9,6 +9,7 @@ export interface Task {
   date: string
   groupId?: string
   tags: string[]
+  cursorPosition?: number
 }
 
 export interface TaskGroup {

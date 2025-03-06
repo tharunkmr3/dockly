@@ -1,7 +1,5 @@
 "use client"
 
-
-
 import * as React from "react"
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -16,6 +14,7 @@ import Strike from '@tiptap/extension-strike'
 import Code from '@tiptap/extension-code'
 import Highlight from '@tiptap/extension-highlight'
 import Link from '@tiptap/extension-link'
+import Placeholder from '@tiptap/extension-placeholder'
 import { ImagePlus, Upload, Bold as BoldIcon, Italic as ItalicIcon, Strikethrough, Code as CodeIcon, 
          List, ListOrdered, CheckSquare, Heading1, Heading2, Heading3, Link as LinkIcon, Highlighter, X, Trash2, Circle } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -36,19 +35,17 @@ import {
 
 // Dynamically import Tauri APIs
 const getTauriAPI = async () => {
-  if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined' && process.env.NEXT_PUBLIC_TAURI) {
     try {
-      // @ts-expect-error - Tauri types are not available in Next.js
-      const dialog = await import('@tauri-apps/api/dialog')
-      // @ts-expect-error - Tauri types are not available in Next.js
-      const fs = await import('@tauri-apps/api/fs')
-      return { open: dialog.open, readBinaryFile: fs.readBinaryFile }
+      const dialog = await import('@tauri-apps/api/dialog');
+      const fs = await import('@tauri-apps/api/fs');
+      return { open: dialog.open, readBinaryFile: fs.readBinaryFile };
     } catch (e) {
-      console.warn('Tauri APIs not available:', e)
-      return null
+      console.warn('Tauri APIs not available:', e);
+      return null;
     }
   }
-  return null
+  return null;
 }
 
 interface TaskProps {
@@ -293,6 +290,12 @@ export function Task({ className, taskId }: TaskProps) {
     extensions: [
       StarterKit.configure({
         heading: false, // disable to use custom heading
+        bulletList: false, // disable to use custom bulletList
+        orderedList: false, // disable to use custom orderedList
+        bold: false, // disable to use custom bold
+        italic: false, // disable to use custom italic
+        strike: false, // disable to use custom strike
+        code: false, // disable to use custom code
       }),
       Heading.configure({
         levels: [1, 2, 3],
@@ -311,20 +314,24 @@ export function Task({ className, taskId }: TaskProps) {
       Link.configure({
         openOnClick: false,
       }),
+      Placeholder.configure({
+        placeholder: 'Add your description here...',
+        emptyEditorClass: 'text-sm text-muted-foreground',
+      }),
     ],
-    content: task?.description || '<div class="text-sm text-muted-foreground">Add your description here...</div>',
+    content: task?.description || '',
     editorProps: {
       attributes: {
         class: 'prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[200px] text-sm',
       },
       handleDOMEvents: {
         blur: () => {
-          // Prevent blur event from propagating
-          return true
+          // Allow blur event to propagate normally
+          return false
         },
         focus: () => {
-          // Prevent automatic focus
-          return true
+          // Allow focus event to propagate normally
+          return false
         }
       }
     },
@@ -334,21 +341,44 @@ export function Task({ className, taskId }: TaskProps) {
         clearTimeout(editorUpdateTimeoutRef.current)
       }
       
-      // Set new timeout
+      // Set new timeout for background save
       editorUpdateTimeoutRef.current = setTimeout(() => {
         if (task) {
           const currentContent = editor.getHTML()
-          // Only update if content has actually changed
           if (currentContent !== task.description) {
             updateTask({
               ...task,
-              description: currentContent
+              description: currentContent,
+              cursorPosition: editor.state.selection.from
             })
           }
+          // Ensure the editor is focused before and after autosave
+          if (!editor.isFocused) {
+            editor.commands.focus()
+          }
         }
-      }, 1000)
+      }, 5000)
     },
     autofocus: false,
+    editable: true,
+    onCreate: ({ editor }) => {
+      // Store the editor instance for later use
+      if (task?.cursorPosition) {
+        editor.commands.setTextSelection(task.cursorPosition)
+      }
+    },
+    onSelectionUpdate: ({ editor }) => {
+      // Save cursor position when selection changes
+      if (task && editor.state.selection) {
+        const cursorPosition = editor.state.selection.from
+        // Don't update the task immediately on every selection change
+        // Let the onUpdate handler handle it with debouncing
+        if (task.cursorPosition !== cursorPosition) {
+          task.cursorPosition = cursorPosition
+        }
+      }
+    },
+    immediatelyRender: true
   }, [taskId, task, updateTask])
 
   const addLink = React.useCallback(() => {
@@ -381,37 +411,49 @@ export function Task({ className, taskId }: TaskProps) {
   // Effect for focusing the title input on new untitled tasks
   React.useEffect(() => {
     if (task?.title === "Untitled Task") {
-      titleInputRef.current?.focus()
+      // Use requestAnimationFrame to ensure DOM is ready
+      requestAnimationFrame(() => {
+        if (titleInputRef.current) {
+          titleInputRef.current.focus();
+          titleInputRef.current.select();
+        }
+      });
     }
-  }, [task?.id, task?.title])
+  }, [task?.id, task?.title]);  // Keep both dependencies to maintain consistent array size
 
   // Effect for updating editor content
   React.useEffect(() => {
     if (editor && task?.description && editor.getHTML() !== task.description) {
-      // Store current selection
-      const { from, to } = editor.state.selection
-      editor.commands.setContent(task.description)
-      // Restore selection after a microtask
-      setTimeout(() => {
-        editor.commands.setTextSelection({ from, to })
-      }, 0)
+      // Only update content if editor is not focused (user not actively editing)
+      if (!editor.isFocused) {
+        editor.commands.setContent(task.description, false)
+      }
     }
   }, [editor, task?.id, task?.description])
 
-  // Effect to maintain focus
-  React.useEffect(() => {
-    if (editor && isSelected) {
-      // Don't automatically focus the editor
-      // editor.commands.focus()
-    }
-  }, [editor, isSelected])
-
   // Effect for focusing tag input when task is selected
   React.useEffect(() => {
-    if (isSelected && tagInputRef.current) {
-      tagInputRef.current.focus()
+    // Only focus tag input if task exists, is selected, not a new task, and title is not being edited
+    const shouldFocusTagInput = 
+      isSelected && 
+      task && 
+      task.title !== "Untitled Task" && 
+      !isTitleFocused;
+
+    if (shouldFocusTagInput && tagInputRef.current) {
+      // Use requestAnimationFrame to ensure DOM is ready
+      requestAnimationFrame(() => {
+        tagInputRef.current?.focus();
+      });
     }
-  }, [isSelected])
+  }, [isSelected]);  // Only depend on selection state
+
+  const handleTitleFocus = () => {
+    setIsTitleFocused(true);
+    if (titleInputRef.current) {
+      titleInputRef.current.select();
+    }
+  };
 
   if (!task) {
     return null
@@ -420,7 +462,7 @@ export function Task({ className, taskId }: TaskProps) {
   return (
     <div 
       className={cn(
-        "flex flex-col gap-2 py-8",
+        "flex flex-col gap-2 p-4 pb-6",
         isSelected && "p-4 my-2",
         className
       )}
@@ -440,7 +482,7 @@ export function Task({ className, taskId }: TaskProps) {
           value={title}
           onChange={handleTitleChange}
           placeholder="Untitled Task"
-          onFocus={() => setIsTitleFocused(true)}
+          onFocus={handleTitleFocus}
           onBlur={handleTitleBlur}
           onClick={(e) => e.stopPropagation()}
           className={cn(

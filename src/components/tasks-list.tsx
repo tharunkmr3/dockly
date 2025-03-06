@@ -46,7 +46,7 @@ interface TasksListProps {
 }
 
 export function TasksList({ className }: TasksListProps) {
-  const { tasks, groups, selectedTaskId, selectTask, addTask, addGroup, deleteGroup, updateTask } = useTask()
+  const { tasks, groups, selectedTaskId, selectTask, addGroup, deleteGroup, updateTask } = useTask()
   const [collapsedGroups, setCollapsedGroups] = React.useState<Record<string, boolean>>({})
   const [isCollapsed, setIsCollapsed] = React.useState(false)
 
@@ -83,15 +83,8 @@ export function TasksList({ className }: TasksListProps) {
       isCollapsed ? "w-[60px]" : "w-[300px]",
       className
     )}>
-      <div className="px-4 py-2 flex-none flex items-center justify-between border-b border-border">
-        {!isCollapsed && <h2 className="text-xs text-muted-foreground opacity-70">Project tasks</h2>}
-        <div className="flex items-center gap-2">
-          {!isCollapsed && (
-            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={handleAddGroup}>
-              <Plus className="h-4 w-4" />
-            </Button>
-          )}
-          <Button 
+      <div className="px-3.5 py-2 flex-none flex items-center justify-between border-b border-border">
+      <Button 
             variant="ghost" 
             size="icon" 
             className="h-6 w-6"
@@ -99,6 +92,14 @@ export function TasksList({ className }: TasksListProps) {
           >
             {isCollapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
           </Button>
+        {!isCollapsed && <h2 className="text-xs text-muted-foreground opacity-70">Project tasks</h2>}
+        <div className="flex items-center gap-2">
+          {!isCollapsed && (
+            <Button variant="ghost" size="icon" className="h-6 w-6" onClick={handleAddGroup}>
+              <Plus className="h-4 w-4" />
+            </Button>
+          )}
+          
         </div>
       </div>
       <div className="flex-1 overflow-y-auto px-2 py-2 custom-scrollbar min-h-0">
@@ -121,19 +122,7 @@ export function TasksList({ className }: TasksListProps) {
                 <div className="flex-1 flex items-center justify-between">
                   {!isCollapsed && <span className="text-sm font-medium">{group.title}</span>}
                   <div className="flex items-center gap-1">
-                    {!isCollapsed && (
-                      <Button 
-                        variant="ghost" 
-                        size="icon" 
-                        className="h-6 w-6"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          addTask(group.id)
-                        }}
-                      >
-                        <Plus className="h-4 w-4" />
-                      </Button>
-                    )}
+                    
                     {!isCollapsed && group.id !== "inbox" && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>

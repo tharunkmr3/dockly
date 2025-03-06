@@ -43,7 +43,7 @@ function MainLayoutContent() {
 }
 
 function MainContent({ className }: { className?: string }) {
-  const { addTask, tasks, selectedTaskId } = useTask();
+  const { addTask, tasks, selectedTaskId, groups } = useTask();
   const taskRefs = React.useRef<{ [key: string]: HTMLDivElement | null }>({});
   const tasksContainerRef = React.useRef<HTMLDivElement>(null);
 
@@ -53,6 +53,18 @@ function MainContent({ className }: { className?: string }) {
       taskRefs.current[taskId] = el;
     }
   }, []);
+
+  // Group tasks by groupId
+  const groupedTasks = React.useMemo(() => {
+    return tasks.reduce((acc, task) => {
+      const groupId = task.groupId || 'inbox';
+      if (!acc[groupId]) {
+        acc[groupId] = [];
+      }
+      acc[groupId].push(task);
+      return acc;
+    }, {} as { [key: string]: typeof tasks });
+  }, [tasks]);
 
   // Scroll to selected task
   React.useEffect(() => {
@@ -83,23 +95,31 @@ function MainContent({ className }: { className?: string }) {
             ref={tasksContainerRef}
             className="flex-1 overflow-y-auto custom-scrollbar"
           >
-            <div className="p-4 md:p-8 pb-24">
-              {tasks.map((task, index) => (
-                <React.Fragment key={task.id}>
-                  <div 
-                    ref={(el) => setTaskRef(el, task.id)}
-                    className={cn(
-                      "rounded-lg transition-colors",
-                      selectedTaskId === task.id && "bg-neutral-800/50 shadow-lg"
-                    )}
-                  >
-                    <Task taskId={task.id} />
+            <div className="p-4 md:p-4 pb-24">
+              {groups.map((group) => {
+                const groupTasks = groupedTasks[group.id] || [];
+                if (groupTasks.length === 0) return null;
+                
+                return (
+                  <div key={group.id} className="mb-8">
+                    <h1 className="text-2xl font-semibold mb-4 text-neutral-200">{group.title}</h1>
+                    <div className="space-y-4">
+                      {groupTasks.map((task) => (
+                        <React.Fragment key={task.id}>
+                          <div 
+                            ref={(el) => setTaskRef(el, task.id)}
+                            className={cn(
+                              "rounded-lg transition-colors bg-neutral-800/50 shadow-lg"
+                            )}
+                          >
+                            <Task taskId={task.id} />
+                          </div>
+                        </React.Fragment>
+                      ))}
+                    </div>
                   </div>
-                  {index < tasks.length - 1 && (
-                    <div className="bg-neutral-700/50 h-0.5 w-full" />
-                  )}
-                </React.Fragment>
-              ))}
+                );
+              })}
             </div>
           </div>
           <div className="absolute bottom-0 left-0 right-0 py-4 md:py-6 bg-gradient-to-t from-neutral-900 to-transparent">
