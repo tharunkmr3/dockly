@@ -1,7 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { useRouter, useSearchParams, usePathname } from 'next/navigation';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { DatabaseService } from '@/lib/services/database';
 import { Database } from '@/types/database.types';
@@ -54,9 +54,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<Error | null>(null);
   const [availableTags, setAvailableTags] = useState<string[]>([]);
   
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const pathname = usePathname();
 
   const loadAllTasks = useCallback(async () => {
     setIsLoading(true);
@@ -102,7 +100,13 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     try {
       const projects = await DatabaseService.getProjects();
       setProjects(projects);
-      if (projects.length > 0 && !selectedProjectId) {
+      
+      // Check URL for project selection
+      const projectId = searchParams.get('project');
+      if (projectId && projects.some(p => p.id === projectId)) {
+        setSelectedProjectId(projectId);
+      } else if (projects.length > 0 && !selectedProjectId) {
+        // Only select first project if no project is selected
         setSelectedProjectId(projects[0].id);
       }
     } catch (error) {
@@ -111,7 +115,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, [selectedProjectId]);
+  }, [searchParams, selectedProjectId]);
 
   // Load projects and all tasks on mount
   useEffect(() => {
@@ -119,95 +123,38 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     loadAllTasks();
   }, [loadProjects, loadAllTasks]);
 
-  // Track the last URL we processed to prevent loops
-  const lastProcessedUrl = useRef<string | null>(null);
-  
-  // Single effect to handle URL synchronization in both directions
+  // URL synchronization effect - only handle changes after initial load
   useEffect(() => {
-    const currentUrl = searchParams.toString();
     const projectId = searchParams.get('project');
+    
+    // Skip if we're still loading or no projects
+    if (isLoading || projects.length === 0) return;
+    
+    // Only update project selection if URL parameter differs from current state
+    if (projectId && projectId !== selectedProjectId) {
+      // Verify project exists before selecting it
+      if (projects.some(p => p.id === projectId)) {
+        setSelectedProjectId(projectId);
+        setSelectedTaskId(null); // Clear task selection when switching projects
+      }
+    }
+  }, [searchParams, projects, selectedProjectId, isLoading]);
+
+  // Separate effect for task selection
+  useEffect(() => {
     const taskId = searchParams.get('task');
-    
-    // If this is the same URL we just processed, skip to prevent loops
-    if (lastProcessedUrl.current === currentUrl) {
-      return;
-    }
-    
-    // Update our reference of the last processed URL
-    lastProcessedUrl.current = currentUrl;
-    
-    // Case 1: URL has changed, update state
-    if (projectId !== selectedProjectId || taskId !== selectedTaskId) {
-      // Handle project selection
-      if (projectId && projects.some(p => p.id === projectId)) {
-        // Only update if different from current selection
-        if (selectedProjectId !== projectId) {
-          setSelectedProjectId(projectId);
-          
-          // Clear task selection if changing projects
-          if (selectedTaskId && tasks.some(t => t.id === selectedTaskId)) {
-            const task = tasks.find(t => t.id === selectedTaskId);
-            if (task && task.project_id !== projectId) {
-              setSelectedTaskId(null);
-            }
-          }
-        }
-      } else if (projects.length > 0 && !selectedProjectId) {
-        // If no project in URL but we have projects, select the first one
-        setSelectedProjectId(projects[0].id);
-      }
-      
-      // Handle task selection
-      if (taskId && projectId) {
-        const taskExists = tasks.some(t => t.id === taskId);
-        const taskBelongsToProject = tasks.some(t => t.id === taskId && t.project_id === projectId);
-        
-        if (taskExists && taskBelongsToProject) {
-          // Valid task for current project
-          if (selectedTaskId !== taskId) {
-            setSelectedTaskId(taskId);
-          }
-        } else if (selectedTaskId !== null) {
-          // Task doesn't exist or doesn't belong to current project
-          setSelectedTaskId(null);
-        }
-      } else if (taskId && !projectId && selectedTaskId !== null) {
-        // Task without project is invalid
-        setSelectedTaskId(null);
-      }
-    } 
-    // Case 2: State has changed, update URL
-    else if ((selectedProjectId && !projectId) || 
-             (selectedTaskId && !taskId) || 
-             (selectedTaskId === null && taskId)) {
-      
-      const newParams = new URLSearchParams();
-      
-      // Add project to URL if selected
-      if (selectedProjectId) {
-        newParams.set('project', selectedProjectId);
-      }
-      
-      // Add task to URL if selected and belongs to current project
-      if (selectedTaskId && selectedProjectId) {
-        const taskBelongsToProject = tasks.some(
-          t => t.id === selectedTaskId && t.project_id === selectedProjectId
-        );
-        
-        if (taskBelongsToProject) {
-          newParams.set('task', selectedTaskId);
-        }
-      }
-      
-      const newUrl = `${pathname}?${newParams.toString()}`;
-      
-      // Only update if URL would actually change
-      if (newUrl !== `${pathname}?${currentUrl}`) {
-        lastProcessedUrl.current = newParams.toString();
-        router.replace(newUrl, { scroll: false });
+    const projectId = searchParams.get('project');
+
+    if (!projectId || !taskId) return;
+
+    // Handle task selection only if we have a valid project
+    if (projectId === selectedProjectId) {
+      const taskExists = tasks.some(t => t.id === taskId && t.project_id === projectId);
+      if (taskExists && taskId !== selectedTaskId) {
+        setSelectedTaskId(taskId);
       }
     }
-  }, [searchParams, selectedProjectId, selectedTaskId, projects, tasks, pathname, router]);
+  }, [searchParams, tasks, selectedProjectId, selectedTaskId]);
 
   // Refresh tasks when a task is added/updated/deleted
   const refreshTasks = useCallback(() => {

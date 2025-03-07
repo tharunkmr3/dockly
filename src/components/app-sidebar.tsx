@@ -191,7 +191,7 @@ export function AppSidebar({
   activeDroppableId?: string | null 
 }) {
   const { state, isMobile, setOpenMobile } = useSidebar();
-  const { projects, selectedProjectId, addProject, updateProject, deleteProject } = useTask();
+  const { projects, selectedProjectId, addProject, updateProject, deleteProject, selectProject } = useTask();
   const [editingProjectId, setEditingProjectId] = React.useState<string | null>(null);
   const [editingName, setEditingName] = React.useState("");
   const [searchQuery, setSearchQuery] = React.useState("");
@@ -391,9 +391,25 @@ export function AppSidebar({
                     >
                       <div className="group relative">
                         <div
-                          onClick={(e) => {
+                          onClick={async (e) => {
                             e.stopPropagation();
-                            router.push(`/?project=${project.id}`);
+                            e.preventDefault();
+                            
+                            // Only switch if it's a different project
+                            if (project.id !== selectedProjectId) {
+                              // Update state first
+                              selectProject(project.id);
+                              
+                              // Then update URL without triggering a navigation
+                              await router.replace(`/?project=${project.id}`, {
+                                scroll: false
+                              });
+                              
+                              // Close mobile sidebar if on mobile
+                              if (isMobile) {
+                                setOpenMobile(false);
+                              }
+                            }
                           }}
                           onDoubleClick={(e) => handleStartEditing(project, e)}
                           className={cn(
