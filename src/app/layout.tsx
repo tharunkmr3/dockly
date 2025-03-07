@@ -1,5 +1,6 @@
 'use client';
 
+import { metadata } from './metadata';
 import { Inter } from "next/font/google";
 import "@/styles/globals.css";
 import { AuthProvider } from "@/contexts/AuthContext";
@@ -9,6 +10,8 @@ import { WindowControls } from "@/components/window-controls";
 import { useEffect, useState } from "react";
 
 const inter = Inter({ subsets: ["latin"] });
+
+export { metadata };
 
 export default function RootLayout({
   children,
@@ -60,9 +63,9 @@ export default function RootLayout({
         <WindowControls />
         <AuthProvider>
           <AuthGuard>
-                  <main className="flex-1 overflow-auto">
-                    {children}
-                  </main>
+            <main className="flex-1 overflow-auto">
+              {children}
+            </main>
           </AuthGuard>
           <Toaster />
         </AuthProvider>
