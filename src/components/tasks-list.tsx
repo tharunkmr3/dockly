@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Circle, ChevronLeft, Check, Plus } from "lucide-react"
+import { Circle, ChevronLeft, Check, Plus, MoreHorizontal, Pin } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   Tooltip,
@@ -9,12 +9,29 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  DropdownMenuSeparator,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+} from "@/components/ui/dropdown-menu"
 import { useTask } from "@/contexts/TaskContext"
 import { Database } from "@/types/database.types"
 import { Button } from "@/components/ui/button"
 import { useRouter } from "next/navigation"
+import { useDraggable } from "@dnd-kit/core"
 
 type Task = Database['public']['Tables']['tasks']['Row']
+
+const statusOptions = [
+  { value: "todo", label: "Yet To Do" },
+  { value: "in_progress", label: "In Progress" },
+  { value: "completed", label: "Completed" },
+  { value: "blocked", label: "Blocked" },
+]
 
 const formatDate = (date: Date) => {
   const today = new Date();
@@ -56,7 +73,7 @@ const groupTasksByDate = (tasks: Task[]) => {
 
   // Sort tasks within each group by created_at
   Object.keys(groups).forEach(key => {
-    groups[key].sort((a, b) => 
+    groups[key].sort((a: Task, b: Task) => 
       new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
     );
   });
@@ -67,14 +84,14 @@ const groupTasksByDate = (tasks: Task[]) => {
 const getStatusColor = (status: Task['status']) => {
   switch (status) {
     case "completed":
-      return "text-green-500 fill-green-500"
+      return "bg-green-500"
     case "in_progress":
-      return "text-yellow-500 fill-yellow-500"
+      return "bg-yellow-500"
     case "blocked":
-      return "text-red-500 fill-red-500"
+      return "bg-red-500"
     case "todo":
     default:
-      return "text-neutral-500 fill-neutral-500"
+      return "bg-gray-500"
   }
 }
 
@@ -92,8 +109,120 @@ const getStatusText = (status: Task['status']) => {
   }
 }
 
+// Group tasks by pinned status and date
+const groupTasksByPinnedAndDate = (tasks: Task[]) => {
+  // First split tasks into pinned and unpinned
+  const pinnedTasks = tasks.filter(task => task.is_pinned);
+  const unpinnedTasks = tasks.filter(task => !task.is_pinned);
+
+  // Group unpinned tasks by date
+  const unpinnedGroups = groupTasksByDate(unpinnedTasks);
+
+  return {
+    pinnedTasks,
+    unpinnedGroups
+  };
+};
+
 interface TasksListProps {
   className?: string
+}
+
+const TaskItem = ({ task, isSelected, isChecked, onCheck, onClick }: {
+  task: Task;
+  isSelected: boolean;
+  isChecked: boolean;
+  onCheck: (e: React.MouseEvent) => void;
+  onClick: (e: React.MouseEvent) => void;
+}) => {
+  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: task.id,
+    data: {
+      type: 'task',
+      task
+    }
+  });
+
+  const style = transform ? {
+    transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
+    opacity: isDragging ? 0.3 : undefined,
+  } : undefined;
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      data-task-id={task.id}
+      className={cn(
+        "group relative flex flex-col p-3 hover:bg-neutral-700/30 active:bg-neutral-700 rounded-lg cursor-pointer transition-colors",
+        isSelected && "bg-neutral-700",
+        isChecked && "bg-neutral-800/50",
+        "select-none"
+      )}
+      onClick={onClick}
+    >
+      <div className="flex gap-2">
+        <button
+          onClick={onCheck}
+          className={cn(
+            "mt-1 flex h-4 w-4 items-center justify-center rounded-full border transition-colors",
+            isChecked
+              ? "border-blue-500 bg-blue-500" 
+              : "border-neutral-500/70 hover:border-blue-500"
+          )}
+        >
+          {isChecked && (
+            <Check className="h-4 w-4 text-background" />
+          )}
+        </button>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-start justify-between gap-2">
+            <div 
+              className="flex items-center gap-2 cursor-grab active:cursor-grabbing" 
+              {...attributes} 
+              {...listeners}
+            >
+              {task.is_pinned && <Pin className="w-4 h-4 text-muted-foreground" />}
+              <span className={cn(
+                "text-sm font-medium truncate",
+                task.status === "completed" && "text-muted-foreground line-through"
+              )}>
+                {task.title}
+              </span>
+            </div>
+            <span className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0 mt-1">
+              {formatTime(new Date(task.created_at))}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="flex-1 min-w-0">
+              {task.description ? (
+                <div className="text-xs text-muted-foreground opacity-70 line-clamp-1">
+                  {task.description.replace(/<[^>]*>/g, '')}
+                </div>
+              ) : (
+                <div className="text-xs text-muted-foreground opacity-70 line-clamp-1">
+                  No description added
+                </div>
+              )}
+            </div>
+            <Tooltip>
+              <TooltipTrigger>
+                <span className={cn("h-2 w-2 rounded-full inline-block", getStatusColor(task.status))} />
+              </TooltipTrigger>
+              <TooltipContent 
+                side="right" 
+                className="flex items-center gap-2 bg-neutral-900 border border-neutral-800 text-neutral-200"
+              >
+                <span className={cn("h-2 w-2 rounded-full inline-block", getStatusColor(task.status))} />
+                <span>{getStatusText(task.status)}</span>
+              </TooltipContent>
+            </Tooltip>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 export function TasksList({ className }: TasksListProps) {
@@ -105,6 +234,7 @@ export function TasksList({ className }: TasksListProps) {
     addTask 
   } = useTask()
   const [isCollapsed, setIsCollapsed] = React.useState(false)
+  const [selectedTasks, setSelectedTasks] = React.useState<string[]>([])
   const router = useRouter()
 
   // Filter tasks by current project
@@ -112,9 +242,9 @@ export function TasksList({ className }: TasksListProps) {
     return tasks.filter(task => task.project_id === selectedProjectId)
   }, [tasks, selectedProjectId])
 
-  // Group tasks by date
-  const groupedTasks = React.useMemo(() => {
-    return groupTasksByDate(projectTasks);
+  // Group tasks by pinned status and date
+  const { pinnedTasks, unpinnedGroups } = React.useMemo(() => {
+    return groupTasksByPinnedAndDate(projectTasks);
   }, [projectTasks]);
 
   const handleTaskClick = (e: React.MouseEvent, taskId: string) => {
@@ -130,12 +260,37 @@ export function TasksList({ className }: TasksListProps) {
     }, 100)
   }
 
-  const handleCheckboxClick = (e: React.MouseEvent, task: Task) => {
+  const handleCheckboxClick = (e: React.MouseEvent, taskId: string) => {
     e.stopPropagation()
-    updateTask({
-      ...task,
-      status: task.status === "completed" ? "todo" : "completed"
+    
+    setSelectedTasks(prev => {
+      if (prev.includes(taskId)) {
+        return prev.filter(id => id !== taskId)
+      } else {
+        return [...prev, taskId]
+      }
     })
+  }
+
+  const handleSelectAll = () => {
+    if (selectedTasks.length === projectTasks.length) {
+      setSelectedTasks([])
+    } else {
+      setSelectedTasks(projectTasks.map(task => task.id))
+    }
+  }
+
+  const handleStatusChange = (status: Task['status']) => {
+    selectedTasks.forEach(taskId => {
+      const task = tasks.find(t => t.id === taskId)
+      if (task) {
+        updateTask({
+          ...task,
+          status
+        })
+      }
+    })
+    setSelectedTasks([])
   }
 
   const handleAddTask = async () => {
@@ -183,7 +338,7 @@ export function TasksList({ className }: TasksListProps) {
       isCollapsed ? "w-[60px]" : "w-[300px]",
       className
     )}>
-      <div className="px-3.5 py-2 flex-none flex items-center justify-between border-b border-border">
+      <div className="flex-shrink-0 flex items-center justify-between px-3 py-2 border-b border-border">
         <div className="flex items-center">
           <Button 
             variant="ghost" 
@@ -196,88 +351,99 @@ export function TasksList({ className }: TasksListProps) {
           {!isCollapsed && <h2 className="text-xs text-muted-foreground">Project tasks</h2>}
         </div>
         {!isCollapsed && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-6 w-6"
-            onClick={handleAddTask}
-          >
-            <Plus className="h-4 w-4" />
-          </Button>
+          <div className="flex items-center gap-2">
+            {selectedTasks.length > 0 && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6"
+                  >
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">Actions</DropdownMenuLabel>
+                  <DropdownMenuItem onClick={handleSelectAll} className="flex items-center gap-2 text-sm cursor-pointer">
+                    {selectedTasks.length === projectTasks.length ? (
+                      <>
+                        <Circle className="h-2 w-2" />
+                        <span>Deselect all</span>
+                      </>
+                    ) : (
+                      <>
+                        <Check className="h-2 w-2" />
+                        <span>Select all</span>
+                      </>
+                    )}
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">Change</DropdownMenuLabel>
+                  <DropdownMenuGroup>
+                    {statusOptions.map(option => (
+                      <DropdownMenuItem 
+                        key={option.value}
+                        onClick={() => handleStatusChange(option.value as Task['status'])}
+                        className="flex items-center gap-3 p-2 pl-3 text-sm cursor-pointer"
+                      >
+                        <span className={cn("h-2 w-2 rounded-full inline-block", getStatusColor(option.value as Task['status']))} />
+                        {option.label}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-6 w-6"
+              onClick={handleAddTask}
+            >
+              <Plus className="h-4 w-4" />
+            </Button>
+          </div>
         )}
       </div>
       {!isCollapsed && (
         <div className="flex-1 overflow-y-auto px-2 py-2 custom-scrollbar min-h-0">
           <div className="space-y-4">
             <TooltipProvider>
-              {Object.entries(groupedTasks).map(([dateGroup, tasks]) => (
+              {/* Pinned Tasks Section */}
+              {pinnedTasks.length > 0 && (
+                <div className="space-y-1">
+                  <h3 className="text-xs font-medium text-muted-foreground px-3 mb-2 flex items-center gap-2">
+                    <span>Pinned Tasks</span>
+                  </h3>
+                  {pinnedTasks.map((task) => (
+                    <TaskItem
+                      key={task.id}
+                      task={task}
+                      isSelected={selectedTaskId === task.id}
+                      isChecked={selectedTasks.includes(task.id)}
+                      onCheck={(e) => handleCheckboxClick(e, task.id)}
+                      onClick={(e) => handleTaskClick(e, task.id)}
+                    />
+                  ))}
+                </div>
+              )}
+
+              {/* Regular Tasks Section */}
+              {Object.entries(unpinnedGroups).map(([dateGroup, tasks]) => (
                 <div key={dateGroup} className="space-y-1">
                   <h3 className="text-xs font-medium text-muted-foreground px-3 mb-2">
                     {dateGroup}
                   </h3>
                   {tasks.map((task) => (
-                    <div
+                    <TaskItem
                       key={task.id}
-                      className={cn(
-                        "group relative flex flex-col p-3 hover:bg-neutral-700/30 active:bg-neutral-700 rounded-lg cursor-pointer transition-colors",
-                        selectedTaskId === task.id && "bg-neutral-700"
-                      )}
+                      task={task}
+                      isSelected={selectedTaskId === task.id}
+                      isChecked={selectedTasks.includes(task.id)}
+                      onCheck={(e) => handleCheckboxClick(e, task.id)}
                       onClick={(e) => handleTaskClick(e, task.id)}
-                    >
-                      <div className="flex gap-2">
-                        <button
-                          onClick={(e) => handleCheckboxClick(e, task)}
-                          className={cn(
-                            "mt-1 flex h-4 w-4 items-center justify-center rounded-full border transition-colors",
-                            task.status === "completed" 
-                              ? "border-green-500 bg-green-500" 
-                              : "border-neutral-500/70 hover:border-green-500"
-                          )}
-                        >
-                          {task.status === "completed" && (
-                            <Check className="h-4 w-4 text-background" />
-                          )}
-                        </button>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-start justify-between gap-2">
-                            <span className={cn(
-                              "text-sm font-medium truncate",
-                              task.status === "completed" && "text-muted-foreground line-through"
-                            )}>
-                              {task.title}
-                            </span>
-                            <span className="text-xs text-muted-foreground whitespace-nowrap flex-shrink-0 mt-1">
-                              {formatTime(new Date(task.created_at))}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <div className="flex-1 min-w-0">
-                              {task.description ? (
-                                <div className="text-xs text-muted-foreground opacity-70 line-clamp-1">
-                                  {task.description.replace(/<[^>]*>/g, '')}
-                                </div>
-                              ) : (
-                                <div className="text-xs text-muted-foreground opacity-70 line-clamp-1">
-                                  No description added
-                                </div>
-                              )}
-                            </div>
-                            <Tooltip>
-                              <TooltipTrigger>
-                                <Circle className={cn("size-2", getStatusColor(task.status))} />
-                              </TooltipTrigger>
-                              <TooltipContent 
-                                side="right" 
-                                className="flex items-center gap-2 bg-neutral-900 border border-neutral-800 text-neutral-200"
-                              >
-                                <Circle className={cn("size-2", getStatusColor(task.status))} />
-                                <span>{getStatusText(task.status)}</span>
-                              </TooltipContent>
-                            </Tooltip>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
+                    />
                   ))}
                 </div>
               ))}

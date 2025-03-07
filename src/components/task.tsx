@@ -502,13 +502,12 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
   return (
     <div 
       className={cn(
-        "flex flex-col gap-2 p-4 pb-6",
+        "flex flex-col gap-2 p-4 pb-6 select-none",
         isSelected && "p-4 my-2",
         className
       )}
       data-task-id={taskId}
       onClick={(e) => {
-        // Only handle click if not clicking on editor or tag container
         if (task && 
             !(e.target instanceof HTMLInputElement) && 
             !(e.target instanceof HTMLButtonElement) &&
@@ -537,7 +536,7 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
           onClick={(e) => e.stopPropagation()}
           type="text"
           className={cn(
-            "text-md font-semibold bg-transparent border-0 p-0 focus-visible:ring-0 focus-visible:ring-offset-0 h-auto focus:ring-0 placeholder:text-muted-foreground/50 flex-1",
+            "text-md font-semibold bg-transparent border-0 p-0 focus-visible:ring-0 focus-visible:ring-offset-0 h-auto focus:ring-0 placeholder:text-muted-foreground/50 flex-1 select-text",
             !title && "text-muted-foreground/50",
             isTitleFocused && ""
           )}
@@ -768,12 +767,12 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
             </div>
             <EditorContent 
               editor={editor} 
-              className="flex-1" 
+              className="flex-1 select-text" 
               onClick={(e) => e.stopPropagation()}
             />
           </>
         ) : (
-          <div className="prose prose-sm dark:prose-invert max-w-none border-0 text-sm h-auto prose-img:max-w-full prose-img:h-auto prose-img:my-4 prose-img:rounded-lg">
+          <div className="prose prose-sm dark:prose-invert max-w-none border-0 text-sm h-auto prose-img:max-w-full prose-img:h-auto prose-img:my-4 prose-img:rounded-lg select-text">
             <div dangerouslySetInnerHTML={{ __html: task.description?.replace(/<!--metadata:.*?-->/, '') || '<div class="text-sm text-muted-foreground">No description added</div>' }} />
           </div>
         )}

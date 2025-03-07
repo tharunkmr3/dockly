@@ -53,6 +53,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { useDroppable } from "@dnd-kit/core"
 
 export function SearchForm({ onSearch, ...props }: React.ComponentProps<"form"> & { onSearch: (query: string) => void }) {
   const handleSubmit = (e: React.FormEvent) => {
@@ -69,7 +70,7 @@ export function SearchForm({ onSearch, ...props }: React.ComponentProps<"form"> 
           <SidebarInput
             id="search"
             placeholder="Search projects"
-            className="pl-8 bg-neutral-800 rounded-lg focus-visible:ring-0.5 focus-visible:ring-offset-0.5 h-8"
+            className="pl-8 bg-neutral-800 rounded-lg focus-visible:ring-0.5 focus-visible:ring-offset-0.5 h-8 select-text"
             onChange={(e) => onSearch(e.target.value)}
           />
           <Search className="pointer-events-none absolute left-2 top-1/2 size-4 -translate-y-1/2 select-none opacity-50" />
@@ -176,7 +177,12 @@ export function S_Footer({ className }: { className?: string }) {
 }
     
 
-export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+export function AppSidebar({ 
+  activeDroppableId,
+  ...props 
+}: React.ComponentProps<typeof Sidebar> & { 
+  activeDroppableId?: string | null 
+}) {
   const { state, isMobile, setOpenMobile } = useSidebar();
   const { projects, selectedProjectId, addProject, updateProject, deleteProject } = useTask();
   const [editingProjectId, setEditingProjectId] = React.useState<string | null>(null);
@@ -272,6 +278,30 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     }
   };
 
+  const ProjectDroppable = ({ project, children }: { project: { id: string }, children: React.ReactNode }) => {
+    const { setNodeRef } = useDroppable({
+      id: project.id,
+      data: {
+        type: 'project',
+        project
+      }
+    });
+  
+    return (
+      <div 
+        ref={setNodeRef}
+        className={cn(
+          "transition-all duration-150",
+          activeDroppableId === project.id && (
+            "bg-blue-500/10 rounded-lg ring-2 ring-blue-500/40 ring-offset-2 ring-offset-neutral-900"
+          )
+        )}
+      >
+        {children}
+      </div>
+    );
+  };
+
   return (
     <Sidebar 
       variant="sidebar"
@@ -283,7 +313,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         "w-64 h-full",
         "md:translate-x-0",
         "md:relative",
-        "flex flex-col",
+        "flex flex-col select-none",
         state === "collapsed" && "md:w-0",
         props.className
       )} 
@@ -341,98 +371,100 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             <SidebarMenu>
               {filteredProjects.map((project) => (
                 <SidebarMenuItem key={project.id}>
-                  <SidebarMenuButton 
-                    asChild
-                    tooltip={shouldHide ? project.title : undefined}
-                    data-active={project.id === selectedProjectId}
-                  >
-                    <div className="group relative">
-                      <div
-                        onClick={() => router.push(`/?project=${project.id}`)}
-                        onDoubleClick={() => handleStartEditing(project)}
-                        className={cn(
-                          "flex items-center gap-2 w-full relative",
-                          "transition-colors duration-200",
-                          "hover:bg-neutral-800/50 rounded-lg px-2 py-1.5",
-                          project.id === selectedProjectId ? "bg-neutral-800 text-foreground" : "text-muted-foreground",
-                          "group/project cursor-pointer"
-                        )}
-                      >
-                        <div className={cn(
-                          "transition-transform duration-300",
-                          shouldHide && "transform translate-x-4"
-                        )}>
-                          <Folder className={cn(
-                            "size-4",
-                            project.id === selectedProjectId && "text-foreground"
-                          )} />
-                        </div>
-                        {editingProjectId === project.id ? (
-                          <Input
-                            ref={editInputRef}
-                            value={editingName}
-                            onChange={(e) => setEditingName(e.target.value)}
-                            onBlur={handleFinishEditing}
-                            onKeyDown={handleKeyDown}
-                            onClick={(e) => e.stopPropagation()}
-                            className={cn(
-                              "h-6 px-1 py-0 bg-neutral-900",
-                              "focus-visible:ring-0 focus-visible:ring-offset-0",
-                              "text-sm"
-                            )}
-                          />
-                        ) : (
-                          <span className={cn(
-                            "transition-opacity duration-200",
-                            "truncate flex-1 pr-8",
-                            shouldHide && "opacity-0",
-                            project.id === selectedProjectId && "font-medium"
+                  <ProjectDroppable project={project}>
+                    <SidebarMenuButton 
+                      asChild
+                      tooltip={shouldHide ? project.title : undefined}
+                      data-active={project.id === selectedProjectId}
+                    >
+                      <div className="group relative">
+                        <div
+                          onClick={() => router.push(`/?project=${project.id}`)}
+                          onDoubleClick={() => handleStartEditing(project)}
+                          className={cn(
+                            "flex items-center gap-2 w-full relative",
+                            "transition-colors duration-200",
+                            "hover:bg-neutral-800/50 rounded-lg px-2 py-1.5",
+                            project.id === selectedProjectId ? "bg-neutral-800 text-foreground" : "text-muted-foreground",
+                            "group/project cursor-pointer"
+                          )}
+                        >
+                          <div className={cn(
+                            "transition-transform duration-300",
+                            shouldHide && "transform translate-x-4"
                           )}>
-                            {project.title}
-                          </span>
-                        )}
-                        {!shouldHide && !editingProjectId && (
-                          <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className={cn(
-                                  "absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 opacity-0 group-hover/project:opacity-100 transition-opacity",
-                                  "hover:bg-red-500/10 hover:text-red-400"
-                                )}
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
-                            </AlertDialogTrigger>
-                            <AlertDialogContent>
-                              <AlertDialogHeader>
-                                <AlertDialogTitle>Delete Project</AlertDialogTitle>
-                                <AlertDialogDescription>
-                                  Are you sure you want to delete &ldquo;{project.title}&rdquo;? This action cannot be undone and will delete all tasks within this project.
-                                </AlertDialogDescription>
-                              </AlertDialogHeader>
-                              <AlertDialogFooter>
-                                <AlertDialogCancel onClick={(e) => e.stopPropagation()}>
-                                  Cancel
-                                </AlertDialogCancel>
-                                <AlertDialogAction
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    deleteProject(project.id);
-                                  }}
-                                  className="bg-red-500 hover:bg-red-600"
+                            <Folder className={cn(
+                              "size-4",
+                              project.id === selectedProjectId && "text-foreground"
+                            )} />
+                          </div>
+                          {editingProjectId === project.id ? (
+                            <Input
+                              ref={editInputRef}
+                              value={editingName}
+                              onChange={(e) => setEditingName(e.target.value)}
+                              onBlur={handleFinishEditing}
+                              onKeyDown={handleKeyDown}
+                              onClick={(e) => e.stopPropagation()}
+                              className={cn(
+                                "h-6 px-1 py-0 bg-neutral-900",
+                                "focus-visible:ring-0 focus-visible:ring-offset-0",
+                                "text-sm select-text"
+                              )}
+                            />
+                          ) : (
+                            <span className={cn(
+                              "transition-opacity duration-200",
+                              "truncate flex-1 pr-8",
+                              shouldHide && "opacity-0",
+                              project.id === selectedProjectId && "font-medium"
+                            )}>
+                              {project.title}
+                            </span>
+                          )}
+                          {!shouldHide && !editingProjectId && (
+                            <AlertDialog>
+                              <AlertDialogTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className={cn(
+                                    "absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 opacity-0 group-hover/project:opacity-100 transition-opacity",
+                                    "hover:bg-red-500/10 hover:text-red-400"
+                                  )}
+                                  onClick={(e) => e.stopPropagation()}
                                 >
-                                  Delete Project
-                                </AlertDialogAction>
-                              </AlertDialogFooter>
-                            </AlertDialogContent>
-                          </AlertDialog>
-                        )}
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </Button>
+                              </AlertDialogTrigger>
+                              <AlertDialogContent>
+                                <AlertDialogHeader>
+                                  <AlertDialogTitle>Delete Project</AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                    Are you sure you want to delete &ldquo;{project.title}&rdquo;? This action cannot be undone and will delete all tasks within this project.
+                                  </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                  <AlertDialogCancel onClick={(e) => e.stopPropagation()}>
+                                    Cancel
+                                  </AlertDialogCancel>
+                                  <AlertDialogAction
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      deleteProject(project.id);
+                                    }}
+                                    className="bg-red-500 hover:bg-red-600"
+                                  >
+                                    Delete Project
+                                  </AlertDialogAction>
+                                </AlertDialogFooter>
+                              </AlertDialogContent>
+                            </AlertDialog>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  </SidebarMenuButton>
+                    </SidebarMenuButton>
+                  </ProjectDroppable>
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
@@ -443,6 +475,6 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         "transition-opacity duration-200 flex-shrink-0 cursor-pointer",
         shouldHide && "opacity-0"
       )} />
-    </Sidebar> 
+    </Sidebar>
   )
 }

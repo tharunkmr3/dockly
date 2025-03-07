@@ -73,6 +73,7 @@ export interface Database {
           updated_at: string
           project_id: string
           user_id: string
+          is_pinned: boolean
         }
         Insert: {
           id?: string
@@ -85,6 +86,7 @@ export interface Database {
           updated_at?: string
           project_id: string
           user_id: string
+          is_pinned?: boolean
         }
         Update: {
           id?: string
@@ -97,6 +99,7 @@ export interface Database {
           updated_at?: string
           project_id?: string
           user_id?: string
+          is_pinned?: boolean
         }
       }
       task_data: {

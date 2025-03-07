@@ -1,3 +1,6 @@
+// Add diagnostic logging at the top of the file
+console.log('AuthGuard component initializing');
+
 import { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuthContext } from '@/contexts/AuthContext';
