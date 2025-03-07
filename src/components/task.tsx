@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useEditor, EditorContent } from '@tiptap/react'
+import { useEditor, EditorContent, Editor } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import Heading from '@tiptap/extension-heading'
 import BulletList from '@tiptap/extension-bullet-list'
@@ -91,6 +91,37 @@ const getStatusText = (status: Task['status']) => {
   }
 }
 
+const useDebounceUpdate = <T,>(callback: (value: T) => void, delay: number) => {
+  const timeoutRef = React.useRef<NodeJS.Timeout>();
+  const lastEditTimeRef = React.useRef<number>(Date.now());
+
+  const debouncedUpdate = React.useCallback((value: T) => {
+    const now = Date.now();
+    const timeSinceLastEdit = now - lastEditTimeRef.current;
+    lastEditTimeRef.current = now;
+
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+    }
+
+    const effectiveDelay = timeSinceLastEdit > 1000 ? delay : delay * 2;
+    
+    timeoutRef.current = setTimeout(() => {
+      callback(value);
+    }, effectiveDelay);
+  }, [callback, delay]);
+
+  React.useEffect(() => {
+    return () => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+    };
+  }, []);
+
+  return debouncedUpdate;
+};
+
 export function Task({ className, taskId, isSelected = false }: TaskProps) {
   const { tasks, updateTask, addTag, selectTask, deleteTask, availableTags } = useTask()
   const task = tasks.find(t => t.id === taskId)
@@ -106,41 +137,38 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
   const titleUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
   const editorUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
 
-  const debouncedTitleUpdate = React.useCallback(
-    (newTitle: string) => {
-      if (task) {
+  const SAVE_DELAY_TYPING = 2000; // 2s delay while typing
+
+  const handleTitleUpdate = React.useCallback((newTitle: string) => {
+    if (task) {
+      updateTask({
+        ...task,
+        title: newTitle
+      });
+    }
+  }, [task, updateTask]);
+
+  const handleEditorUpdate = React.useCallback((editor: Editor) => {
+    if (task) {
+      const currentContent = editor.getHTML();
+      if (currentContent !== task.description?.replace(/<!--metadata:.*?-->/, '')) {
         updateTask({
           ...task,
-          title: newTitle
-        })
+          description: currentContent,
+          cursorPosition: editor.state.selection.from
+        });
       }
-    },
-    [task, updateTask]
-  )
+    }
+  }, [task, updateTask]);
+
+  const debouncedTitleUpdate = useDebounceUpdate<string>(handleTitleUpdate, SAVE_DELAY_TYPING);
+  const debouncedEditorUpdate = useDebounceUpdate<Editor>(handleEditorUpdate, SAVE_DELAY_TYPING);
 
   const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const newTitle = e.target.value
-    setTitle(newTitle)
-    
-    // Clear any existing timeout
-    if (titleUpdateTimeoutRef.current) {
-      clearTimeout(titleUpdateTimeoutRef.current)
-    }
-    
-    // Set new timeout
-    titleUpdateTimeoutRef.current = setTimeout(() => {
-      debouncedTitleUpdate(newTitle)
-    }, 300)
-  }
-
-  // Cleanup timeout on unmount
-  React.useEffect(() => {
-    return () => {
-      if (titleUpdateTimeoutRef.current) {
-        clearTimeout(titleUpdateTimeoutRef.current)
-      }
-    }
-  }, [])
+    const newTitle = e.target.value;
+    setTitle(newTitle);
+    debouncedTitleUpdate(newTitle);
+  };
 
   const handleTitleBlur = () => {
     setIsTitleFocused(false)
@@ -296,54 +324,38 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
         class: 'prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[200px] text-sm prose-img:max-w-full prose-img:h-auto prose-img:my-4 prose-img:rounded-lg',
       },
       handleDOMEvents: {
-        blur: () => {
-          // Allow blur event to propagate normally
+        blur: (view) => {
+          // Save content when editor loses focus
+          if (task) {
+            const currentContent = view.state.doc.textContent ? view.dom.innerHTML : ''
+            if (currentContent !== task.description?.replace(/<!--metadata:.*?-->/, '')) {
+              updateTask({
+                ...task,
+                description: currentContent,
+                cursorPosition: view.state.selection.from
+              })
+            }
+          }
           return false
         },
         focus: () => {
-          // Allow focus event to propagate normally
           return false
         }
       }
     },
     onUpdate: ({ editor }) => {
-      // Clear any existing timeout
-      if (editorUpdateTimeoutRef.current) {
-        clearTimeout(editorUpdateTimeoutRef.current)
-      }
-      
-      // Set new timeout for background save
-      editorUpdateTimeoutRef.current = setTimeout(() => {
-        if (task) {
-          const currentContent = editor.getHTML()
-          if (currentContent !== task.description?.replace(/<!--metadata:.*?-->/, '')) {
-            updateTask({
-              ...task,
-              description: currentContent,
-              cursorPosition: editor.state.selection.from
-            })
-          }
-          // Ensure the editor is focused before and after autosave
-          if (!editor.isFocused) {
-            editor.commands.focus()
-          }
-        }
-      }, 5000)
+      debouncedEditorUpdate(editor);
     },
     autofocus: false,
     editable: true,
     onCreate: ({ editor }) => {
-      // Store the editor instance for later use
       if (task?.cursorPosition) {
         editor.commands.setTextSelection(task.cursorPosition)
       }
     },
     onSelectionUpdate: ({ editor }) => {
-      // Save cursor position when selection changes
       if (task && editor.state.selection) {
         const cursorPosition = editor.state.selection.from
-        // Don't update the task immediately on every selection change
-        // Let the onUpdate handler handle it with debouncing
         if (task.cursorPosition !== cursorPosition) {
           task.cursorPosition = cursorPosition
         }
@@ -384,9 +396,10 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
 
   // Cleanup timeout on unmount
   React.useEffect(() => {
+    const timeoutRef = editorUpdateTimeoutRef.current;
     return () => {
-      if (editorUpdateTimeoutRef.current) {
-        clearTimeout(editorUpdateTimeoutRef.current)
+      if (timeoutRef) {
+        clearTimeout(timeoutRef)
       }
     }
   }, [])
@@ -418,26 +431,23 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
     }
   }, [isNewTask])
 
-  // Effect for updating editor content
+  // Effect for updating editor content only when switching tasks
   React.useEffect(() => {
-    if (editor && task?.description && editor.getHTML() !== task.description) {
-      // Only update content if editor is not focused (user not actively editing)
-      if (!editor.isFocused) {
-        editor.commands.setContent(task.description, false)
-      }
+    if (editor && task?.description && !editor.isFocused) {
+      editor.commands.setContent(task.description, false)
     }
   }, [editor, task?.id, task?.description])
 
-  // Effect for focusing tag input when task is selected
+  // Effect for focusing description editor when task is selected
   React.useEffect(() => {
-    if (!isNewTask && isSelected && task && !isTitleFocused && tagInputRef.current) {
+    if (!isNewTask && isSelected && task && !isTitleFocused && editor) {
       const timeoutId = setTimeout(() => {
-        tagInputRef.current?.focus()
+        editor.commands.focus()
       }, 0)
       
       return () => clearTimeout(timeoutId)
     }
-  }, [isSelected, task, isTitleFocused, isNewTask])
+  }, [isSelected, task, isTitleFocused, isNewTask, editor])
 
   const handleTitleFocus = () => {
     setIsTitleFocused(true);
@@ -457,6 +467,7 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
         isSelected && "p-4 my-2",
         className
       )}
+      data-task-id={taskId}
       onClick={(e) => {
         // Only select task if we're not clicking on an input, editor, or tag-related elements
         if (!(e.target instanceof HTMLElement) || 
@@ -579,7 +590,7 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
             </Badge>
           ))}
           {isSelected && (
-            <div className="flex items-center gap-1 relative" data-tag-container>
+            <div className="flex items-center gap-1 relative flex-1 min-w-40" data-tag-container>
               <Input
                 ref={tagInputRef}
                 value={tagInput}
@@ -589,7 +600,7 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
                 className="h-8 w-full text-sm ring-0 ring-offset-0 focus-visible:ring-0 focus-visible:ring-offset-0 bg-transparent border-0 p-0"
               />
               {tagSuggestions.length > 0 && (
-                <div className="absolute top-full left-0 mt-1 w-full bg-neutral-800 rounded-md shadow-lg z-10" data-tag-container>
+                <div className="absolute top-full left-0 mt-1 min-w-60 bg-neutral-800 rounded-md shadow-lg z-10 max-h-40 overflow-y-auto" data-tag-container>
                   {tagSuggestions.map((suggestion, index) => (
                     <div
                       key={suggestion}
@@ -608,7 +619,7 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
           )}
         </div>
       )}
-
+      <Separator orientation="horizontal" className="mt-2" />
       <div className="flex flex-col">
         {isSelected ? (
           <>

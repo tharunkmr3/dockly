@@ -373,6 +373,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                         ) : (
                           <span className={cn(
                             "transition-opacity duration-200",
+                            "truncate flex-1 pr-8",
                             shouldHide && "opacity-0",
                             project.id === selectedProjectId && "font-medium"
                           )}>
