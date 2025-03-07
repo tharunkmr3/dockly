@@ -103,7 +103,7 @@ export function S_Footer({ className }: { className?: string }) {
   };
 
   return (
-    <SidebarFooter className={cn("border-t border-border pb-3", className)}>
+    <SidebarFooter className={cn("border-t border-border", className)}>
       <SidebarMenu>
         <SidebarMenuItem>
           <DropdownMenu>
