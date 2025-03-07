@@ -35,7 +35,6 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import { Label } from "@/components/ui/label"
-import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useTask } from "@/contexts/TaskContext"
@@ -246,20 +245,17 @@ export function AppSidebar({
     }, 0);
   };
 
-  const handleStartEditing = (project: { id: string, title: string }) => {
+  const handleStartEditing = (project: { id: string, title: string }, e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
     setEditingProjectId(project.id);
     setEditingName(project.title);
-    // Focus the input after it's rendered
-    setTimeout(() => {
-      if (editInputRef.current) {
-        editInputRef.current.focus();
-        editInputRef.current.select();
-      }
-    }, 0);
   };
 
-  const handleFinishEditing = () => {
-    if (editingProjectId && editingName.trim()) {
+  const handleFinishEditing = (forceSave: boolean = true) => {
+    if (editingProjectId && editingName.trim() && forceSave) {
       const project = projects.find(p => p.id === editingProjectId);
       if (project) {
         updateProject({ ...project, title: editingName.trim() });
@@ -270,12 +266,20 @@ export function AppSidebar({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    e.stopPropagation();
     if (e.key === "Enter") {
-      handleFinishEditing();
+      e.preventDefault();
+      handleFinishEditing(true);
     } else if (e.key === "Escape") {
-      setEditingProjectId(null);
-      setEditingName("");
+      e.preventDefault();
+      handleFinishEditing(false);
     }
+  };
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    e.stopPropagation();
+    e.preventDefault();
+    setEditingName(e.target.value);
   };
 
   const ProjectDroppable = ({ project, children }: { project: { id: string }, children: React.ReactNode }) => {
@@ -379,8 +383,11 @@ export function AppSidebar({
                     >
                       <div className="group relative">
                         <div
-                          onClick={() => router.push(`/?project=${project.id}`)}
-                          onDoubleClick={() => handleStartEditing(project)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            router.push(`/?project=${project.id}`);
+                          }}
+                          onDoubleClick={(e) => handleStartEditing(project, e)}
                           className={cn(
                             "flex items-center gap-2 w-full relative",
                             "transition-colors duration-200",
@@ -399,19 +406,32 @@ export function AppSidebar({
                             )} />
                           </div>
                           {editingProjectId === project.id ? (
-                            <Input
-                              ref={editInputRef}
-                              value={editingName}
-                              onChange={(e) => setEditingName(e.target.value)}
-                              onBlur={handleFinishEditing}
-                              onKeyDown={handleKeyDown}
-                              onClick={(e) => e.stopPropagation()}
-                              className={cn(
-                                "h-6 px-1 py-0 bg-neutral-900",
-                                "focus-visible:ring-0 focus-visible:ring-offset-0",
-                                "text-sm select-text"
-                              )}
-                            />
+                            <div 
+                              onClick={(e) => e.stopPropagation()} 
+                              onMouseDown={(e) => e.stopPropagation()}
+                              className="flex-1 min-w-0"
+                            >
+                              <input
+                                ref={editInputRef}
+                                type="text"
+                                value={editingName}
+                                onChange={handleInputChange}
+                                onBlur={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setTimeout(() => handleFinishEditing(true), 100);
+                                }}
+                                onKeyDown={handleKeyDown}
+                                onClick={(e) => e.stopPropagation()}
+                                onMouseDown={(e) => e.stopPropagation()}
+                                className={cn(
+                                  "h-6 px-1 py-0 bg-neutral-900 rounded border-0",
+                                  "focus:outline-none focus:ring-0 focus:ring-offset-0",
+                                  "text-sm select-text w-full text-foreground"
+                                )}
+                                autoFocus
+                              />
+                            </div>
                           ) : (
                             <span className={cn(
                               "transition-opacity duration-200",
