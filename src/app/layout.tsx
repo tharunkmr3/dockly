@@ -60,7 +60,9 @@ export default function RootLayout({
         <WindowControls />
         <AuthProvider>
           <AuthGuard>
-            {children}
+                  <main className="flex-1 overflow-auto">
+                    {children}
+                  </main>
           </AuthGuard>
           <Toaster />
         </AuthProvider>

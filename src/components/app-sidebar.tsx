@@ -11,7 +11,8 @@ import {
   Folder,
   Search,
   Plus,
-  Trash2
+  Trash2,
+  Settings2
 } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
@@ -158,6 +159,13 @@ export function S_Footer({ className }: { className?: string }) {
               <DropdownMenuItem className="flex items-center gap-2 focus:bg-accent focus:text-accent-foreground">
                 <Bell className="size-4" />
                 Notifications
+              </DropdownMenuItem>
+              <DropdownMenuItem 
+                className="flex items-center gap-2 focus:bg-accent focus:text-accent-foreground"
+                onClick={() => router.push('/settings')}
+              >
+                <Settings2 className="size-4" />
+                Settings
               </DropdownMenuItem>
               <DropdownMenuSeparator className="bg-[hsl(var(--separator))]" />
               <DropdownMenuItem 

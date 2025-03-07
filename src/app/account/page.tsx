@@ -7,7 +7,6 @@ import { toast } from 'sonner';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { MainLayout } from '@/components/main-layout';
 import {
   Card,
   CardContent,
@@ -55,10 +54,12 @@ const formSchema = z.object({
 });
 
 export default function AccountPage() {
-  return <MainLayout />
+  return (
+    <ProfileContent />
+  );
 }
 
-function ProfileContent() {
+export function ProfileContent() {
   const { user } = useAuthContext();
   const [isLoading, setIsLoading] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
