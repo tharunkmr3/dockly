@@ -454,7 +454,7 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
       
       return () => clearTimeout(timeoutId);
     }
-  }, [isSelected]);
+  }, [isSelected, isNewTask]);
 
   // Effect for ensuring the editor is shown for new tasks
   React.useEffect(() => {

@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from 'react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Check, Copy, Globe, Lock, Mail, Plus, Trash2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTask } from '@/contexts/TaskContext';
@@ -62,10 +62,22 @@ export function ShareDialog({ projectId, taskId, children }: ShareDialogProps) {
   const currentProject = projects.find(p => p.id === projectId);
   const currentTask = tasks.find(t => t.id === taskId);
   
-  // Generate URLs when dialog opens
+  const loadShares = useCallback(async () => {
+    if (!projectId) return;
+    
+    try {
+      setIsLoading(true);
+      const projectShares = await getProjectShares(projectId);
+      setShares(projectShares);
+    } catch (error) {
+      console.error('Error loading shares:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [projectId, getProjectShares]);
+  
   useEffect(() => {
     if (isOpen && projectId) {
-      // Get base URL (works in both browser and Tauri)
       const baseUrl = typeof window !== 'undefined' ? window.location.origin : '';
       
       // Set project URL
@@ -86,21 +98,7 @@ export function ShareDialog({ projectId, taskId, children }: ShareDialogProps) {
       // Load shares
       loadShares();
     }
-  }, [isOpen, projectId, taskId, currentProject]);
-  
-  const loadShares = async () => {
-    if (!projectId) return;
-    
-    try {
-      setIsLoading(true);
-      const projectShares = await getProjectShares(projectId);
-      setShares(projectShares);
-    } catch (error) {
-      console.error('Error loading shares:', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  }, [isOpen, projectId, taskId, currentProject, loadShares]);
   
   const handleCopyUrl = (url: string) => {
     navigator.clipboard.writeText(url);
@@ -163,7 +161,7 @@ export function ShareDialog({ projectId, taskId, children }: ShareDialogProps) {
         <DialogHeader>
           <DialogTitle>Share {currentTask ? 'Task' : 'Project'}</DialogTitle>
           <DialogDescription>
-            {currentTask ? currentTask.title : currentProject?.title}
+            {currentTask ? currentProject?.title +" / "+ currentTask.title : currentProject?.title}
           </DialogDescription>
         </DialogHeader>
         
@@ -182,14 +180,14 @@ export function ShareDialog({ projectId, taskId, children }: ShareDialogProps) {
                     id="project-url"
                     value={projectUrl}
                     readOnly
-                    className="flex-1"
+                    className="flex-1 text-neutral-400"
                   />
                   <Button
                     size="icon"
                     variant="outline"
                     onClick={() => handleCopyUrl(projectUrl)}
                   >
-                    {isCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                    {isCopied ? <Check className="h-4 w-4 text-neutral-400" /> : <Copy className="h-4 w-4 text-neutral-400" />}
                   </Button>
                 </div>
               </div>
@@ -202,14 +200,14 @@ export function ShareDialog({ projectId, taskId, children }: ShareDialogProps) {
                       id="task-url"
                       value={taskUrl}
                       readOnly
-                      className="flex-1"
+                      className="flex-1 text-neutral-400"
                     />
                     <Button
                       size="icon"
                       variant="outline"
                       onClick={() => handleCopyUrl(taskUrl)}
                     >
-                      {isCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                      {isCopied ? <Check className="h-4 w-4 text-neutral-400" /> : <Copy className="h-4 w-4 text-neutral-400" />}
                     </Button>
                   </div>
                 </div>
