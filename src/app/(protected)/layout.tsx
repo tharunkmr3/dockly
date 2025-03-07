@@ -1,23 +1,15 @@
-import { redirect } from 'next/navigation';
-import { createServerComponentClient } from '@supabase/auth-helpers-nextjs';
-import { cookies } from 'next/headers';
+'use client';
+
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { TaskProvider } from "@/contexts/TaskContext";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ProjectHeader } from "@/components/project-header";
 
-export default async function ProtectedLayout({
+export default function ProtectedLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = createServerComponentClient({ cookies });
-  const { data: { session } } = await supabase.auth.getSession();
-
-  if (!session) {
-    redirect('/login');
-  }
-
   return (
     <SidebarProvider>
       <TaskProvider>
