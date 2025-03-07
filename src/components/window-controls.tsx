@@ -97,21 +97,25 @@ export function WindowControls() {
     >
       <button
         onClick={() => handleAction("close")}
-        className="w-3 h-3 rounded-full bg-[#FF5F57] hover:bg-[#FF5F57]/80 transition-colors cursor-pointer"
+        className="w-3 h-3 rounded-full bg-[#FF5F57] hover:bg-[url('/mac_close.svg')] bg-contain bg-no-repeat ease-in-out cursor-pointer"
         aria-label="Close"
       />
       <button
         onClick={() => handleAction("minimize")}
-        className={`w-3 h-3 rounded-full transition-colors cursor-pointer ${
+        className={`w-3 h-3 rounded-full transition-all cursor-pointer ${
           isFullscreen 
             ? 'bg-neutral-600 hover:bg-neutral-600' 
-            : 'bg-[#FFBD2E] hover:bg-[#FFBD2E]/80'
+            : 'bg-[#FFBD2E] hover:bg-[url("/mac_minimize.svg")] hover:bg-contain hover:bg-no-repeat'
         }`}
         aria-label="Minimize"
       />
       <button
         onClick={() => handleAction("toggleMaximize")}
-        className="w-3 h-3 rounded-full bg-[#28C840] hover:bg-[#28C840]/80 transition-colors cursor-pointer"
+        className={`w-3 h-3 rounded-full bg-contain bg-no-repeat transition-all cursor-pointer ${
+          isFullscreen 
+            ? 'bg-[#28C840] hover:bg-[url("/mac_unmax.svg")] hover:bg-contain hover:bg-no-repeat' 
+            : 'bg-[#28C840] hover:bg-[url("/mac_max.svg")] hover:bg-contain hover:bg-no-repeat'
+        }`}
         aria-label="Maximize"
       />
     </div>
