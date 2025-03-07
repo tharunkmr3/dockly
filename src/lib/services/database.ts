@@ -9,6 +9,8 @@ const supabase = createClient<Database>(
 type Project = Database['public']['Tables']['projects']['Row']
 type Task = Database['public']['Tables']['tasks']['Row']
 type TaskData = Database['public']['Tables']['task_data']['Row']
+type ProjectShare = Database['public']['Tables']['project_shares']['Row']
+type ProjectVisibility = Database['public']['Tables']['projects']['Row']['visibility']
 
 export class DatabaseService {
   // Projects
@@ -61,6 +63,68 @@ export class DatabaseService {
       .delete()
       .eq('id', id)
       .eq('user_id', user.id)
+
+    if (error) throw error
+  }
+
+  static async updateProjectVisibility(projectId: string, visibility: ProjectVisibility): Promise<void> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { error } = await supabase
+      .from('projects')
+      .update({ visibility })
+      .eq('id', projectId)
+      .eq('user_id', user.id)
+
+    if (error) throw error
+  }
+
+  static async shareProjectWithUser(projectId: string, email: string): Promise<ProjectShare> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    // First, ensure the project is set to 'shared' visibility
+    await this.updateProjectVisibility(projectId, 'shared')
+
+    // Then create the share
+    const { data, error } = await supabase
+      .from('project_shares')
+      .insert({
+        project_id: projectId,
+        shared_with_email: email,
+        created_by: user.id
+      })
+      .select()
+      .single()
+
+    if (error) throw error
+    return data
+  }
+
+  static async getProjectShares(projectId: string): Promise<ProjectShare[]> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { data, error } = await supabase
+      .from('project_shares')
+      .select('*')
+      .eq('project_id', projectId)
+      .eq('created_by', user.id)
+
+    if (error) throw error
+    return data
+  }
+
+  static async removeProjectShare(shareId: string): Promise<void> {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error("Not authenticated")
+
+    const { error } = await supabase
+      .from('project_shares')
+      .delete()
+      .eq('id', shareId)
+      .eq('created_by', user.id)
 
     if (error) throw error
   }

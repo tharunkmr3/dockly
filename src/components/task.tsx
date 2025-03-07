@@ -43,6 +43,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
+import { useRouter } from "next/navigation"
 
 type Task = Database['public']['Tables']['tasks']['Row'] & {
   tags?: string[];
@@ -123,7 +124,8 @@ const useDebounceUpdate = <T,>(callback: (value: T) => void, delay: number) => {
 };
 
 export function Task({ className, taskId, isSelected = false }: TaskProps) {
-  const { tasks, updateTask, addTag, selectTask, deleteTask, availableTags } = useTask()
+  const { tasks, updateTask, addTag, deleteTask, availableTags } = useTask()
+  const router = useRouter()
   const task = tasks.find(t => t.id === taskId)
   const [title, setTitle] = React.useState("")
   const [isTitleFocused, setIsTitleFocused] = React.useState(false)
@@ -408,16 +410,26 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
   React.useEffect(() => {
     if (task) {
       setTitle(task.title)
-      setIsNewTask(task.title === "Untitled Task")
+      const isUntitledTask = task.title === "Untitled Task";
+      setIsNewTask(isUntitledTask)
+      
+      // If this is a new task and it's selected, focus the title input
+      if (isUntitledTask && isSelected && titleInputRef.current) {
+        setTimeout(() => {
+          titleInputRef.current?.focus();
+          titleInputRef.current?.select();
+          setIsTitleFocused(true);
+        }, 150);
+      }
     } else {
       setTitle("")
       setIsNewTask(false)
     }
-  }, [task])
+  }, [task, isSelected])
 
-  // Effect for focusing the title input on new untitled tasks
+  // Additional effect for focusing the title input on new untitled tasks
   React.useEffect(() => {
-    if (isNewTask && titleInputRef.current) {
+    if (isNewTask && isSelected && titleInputRef.current) {
       // Ensure this runs after React's commit phase
       const timeoutId = setTimeout(() => {
         if (titleInputRef.current) {
@@ -425,11 +437,34 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
           titleInputRef.current.select()
           setIsTitleFocused(true)
         }
-      }, 50) // Slightly longer delay to ensure it runs after other effects
+      }, 200) // Longer delay to ensure it runs after other effects
       
       return () => clearTimeout(timeoutId)
     }
-  }, [isNewTask])
+  }, [isNewTask, isSelected])
+
+  // Effect that runs when a task becomes selected
+  React.useEffect(() => {
+    if (isSelected && isNewTask && titleInputRef.current) {
+      const timeoutId = setTimeout(() => {
+        titleInputRef.current?.focus();
+        titleInputRef.current?.select();
+        setIsTitleFocused(true);
+      }, 250);
+      
+      return () => clearTimeout(timeoutId);
+    }
+  }, [isSelected]);
+
+  // Effect for ensuring the editor is shown for new tasks
+  React.useEffect(() => {
+    if (isNewTask && isSelected && editor && !editor.isActive) {
+      // Force the editor to be active for new tasks
+      setTimeout(() => {
+        editor.commands.focus();
+      }, 300);
+    }
+  }, [isNewTask, isSelected, editor]);
 
   // Effect for updating editor content only when switching tasks
   React.useEffect(() => {
@@ -451,9 +486,13 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
 
   const handleTitleFocus = () => {
     setIsTitleFocused(true);
-    if (titleInputRef.current) {
-      titleInputRef.current.select();
-    }
+    // Use a small timeout to ensure the input is properly focused and selected
+    setTimeout(() => {
+      if (titleInputRef.current) {
+        titleInputRef.current.focus();
+        titleInputRef.current.select();
+      }
+    }, 10);
   };
 
   if (!task) {
@@ -469,12 +508,14 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
       )}
       data-task-id={taskId}
       onClick={(e) => {
-        // Only select task if we're not clicking on an input, editor, or tag-related elements
-        if (!(e.target instanceof HTMLElement) || 
-            (!e.target.closest('input') && 
-             !e.target.closest('.ProseMirror') &&
-             !e.target.closest('[data-tag-container]'))) {
-          selectTask(taskId)
+        // Only handle click if not clicking on editor or tag container
+        if (task && 
+            !(e.target instanceof HTMLInputElement) && 
+            !(e.target instanceof HTMLButtonElement) &&
+            !(e.target instanceof SVGElement) &&
+            !(e.target instanceof HTMLElement && e.target.closest('.ProseMirror')) &&
+            !(e.target instanceof HTMLElement && e.target.closest('[data-tag-container]'))) {
+          router.push(`/?project=${task.project_id}&task=${taskId}`);
         }
       }}
     >
@@ -494,6 +535,7 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
           onFocus={handleTitleFocus}
           onBlur={handleTitleBlur}
           onClick={(e) => e.stopPropagation()}
+          type="text"
           className={cn(
             "text-md font-semibold bg-transparent border-0 p-0 focus-visible:ring-0 focus-visible:ring-offset-0 h-auto focus:ring-0 placeholder:text-muted-foreground/50 flex-1",
             !title && "text-muted-foreground/50",
@@ -548,9 +590,14 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
               <AlertDialogFooter>
                 <AlertDialogCancel onClick={(e) => e.stopPropagation()}>Cancel</AlertDialogCancel>
                 <AlertDialogAction 
-                  onClick={(e) => {
+                  onClick={async (e) => {
                     e.stopPropagation();
-                    deleteTask(taskId);
+                    await deleteTask(taskId);
+                    // After deleting, navigate to the project without the task
+                    const task = tasks.find(t => t.id === taskId);
+                    if (task) {
+                      router.push(`/?project=${task.project_id}`);
+                    }
                   }}
                   className="bg-red-500 hover:bg-red-600"
                 >
@@ -727,7 +774,7 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
           </>
         ) : (
           <div className="prose prose-sm dark:prose-invert max-w-none border-0 text-sm h-auto prose-img:max-w-full prose-img:h-auto prose-img:my-4 prose-img:rounded-lg">
-            <div dangerouslySetInnerHTML={{ __html: task.description?.replace(/<!--metadata:.*?-->/, '') || '<div class="text-sm text-muted-foreground">Add your description here...</div>' }} />
+            <div dangerouslySetInnerHTML={{ __html: task.description?.replace(/<!--metadata:.*?-->/, '') || '<div class="text-sm text-muted-foreground">No description added</div>' }} />
           </div>
         )}
       </div>

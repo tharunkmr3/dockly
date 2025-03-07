@@ -102,6 +102,10 @@ export function S_Footer({ className }: { className?: string }) {
     }
   };
 
+  const navigateToAccount = () => {
+    router.push('/account');
+  };
+
   return (
     <SidebarFooter className={cn("border-t border-border", className)}>
       <SidebarMenu>
@@ -140,9 +144,12 @@ export function S_Footer({ className }: { className?: string }) {
                 Upgrade to Pro
               </DropdownMenuItem>
               <DropdownMenuSeparator className="bg-[hsl(var(--separator))]" />
-              <DropdownMenuItem className="flex items-center gap-2 focus:bg-accent focus:text-accent-foreground">
+              <DropdownMenuItem 
+                className="flex items-center gap-2 focus:bg-accent focus:text-accent-foreground"
+                onClick={navigateToAccount}
+              >
                 <User className="size-4" />
-                Account
+                Account Settings
               </DropdownMenuItem>
               <DropdownMenuItem className="flex items-center gap-2 focus:bg-accent focus:text-accent-foreground">
                 <CreditCard className="size-4" />
@@ -171,11 +178,12 @@ export function S_Footer({ className }: { className?: string }) {
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { state, isMobile, setOpenMobile } = useSidebar();
-  const { projects, selectedProjectId, selectProject, addProject, updateProject, deleteProject } = useTask();
+  const { projects, selectedProjectId, addProject, updateProject, deleteProject } = useTask();
   const [editingProjectId, setEditingProjectId] = React.useState<string | null>(null);
   const [editingName, setEditingName] = React.useState("");
   const [searchQuery, setSearchQuery] = React.useState("");
   const editInputRef = React.useRef<HTMLInputElement>(null);
+  const router = useRouter();
   
   const shouldHide = !isMobile && state === "collapsed";
 
@@ -219,7 +227,10 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
     const newProject = await addProject(newTitle);
     setEditingProjectId(newProject.id);
     setEditingName(newTitle);
-    selectProject(newProject.id);
+    
+    // Use router instead of directly updating state
+    router.push(`/?project=${newProject.id}`);
+    
     // Focus the input after it's rendered
     setTimeout(() => {
       if (editInputRef.current) {
@@ -337,7 +348,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   >
                     <div className="group relative">
                       <div
-                        onClick={() => selectProject(project.id)}
+                        onClick={() => router.push(`/?project=${project.id}`)}
                         onDoubleClick={() => handleStartEditing(project)}
                         className={cn(
                           "flex items-center gap-2 w-full relative",

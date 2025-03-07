@@ -17,6 +17,7 @@ export interface Database {
           created_at: string
           updated_at: string
           user_id: string
+          visibility: "private" | "public" | "shared"
         }
         Insert: {
           id?: string
@@ -25,6 +26,7 @@ export interface Database {
           created_at?: string
           updated_at?: string
           user_id: string
+          visibility?: "private" | "public" | "shared"
         }
         Update: {
           id?: string
@@ -33,6 +35,30 @@ export interface Database {
           created_at?: string
           updated_at?: string
           user_id?: string
+          visibility?: "private" | "public" | "shared"
+        }
+      }
+      project_shares: {
+        Row: {
+          id: string
+          project_id: string
+          shared_with_email: string
+          created_at: string
+          created_by: string
+        }
+        Insert: {
+          id?: string
+          project_id: string
+          shared_with_email: string
+          created_at?: string
+          created_by: string
+        }
+        Update: {
+          id?: string
+          project_id?: string
+          shared_with_email?: string
+          created_at?: string
+          created_by?: string
         }
       }
       tasks: {

@@ -2,6 +2,8 @@
 
 import * as React from "react";
 import { Search, Share2, Loader2 } from 'lucide-react';
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -20,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useTask } from "@/contexts/TaskContext";
+import { ShareDialog } from "@/components/share-dialog";
 
 interface ProjectHeaderProps {
   className?: string;
@@ -27,11 +30,14 @@ interface ProjectHeaderProps {
 
 export function ProjectHeader({ className }: ProjectHeaderProps) {
     const { state } = useSidebar();
-    const { projects, tasks, selectedProjectId, selectProject, selectTask, isSaving } = useTask();
+    const { projects, tasks, selectedProjectId, selectedTaskId, isSaving } = useTask();
     const [searchQuery, setSearchQuery] = React.useState("");
     const searchResultsRef = React.useRef<HTMLDivElement>(null);
+    const router = useRouter();
   
     const currentProject = projects.find(p => p.id === selectedProjectId);
+    const currentTask = selectedTaskId && selectedProjectId ? 
+      tasks.find(t => t.id === selectedTaskId && t.project_id === selectedProjectId) : null;
 
     // Group tasks by project for search results
     const searchResults = React.useMemo(() => {
@@ -70,9 +76,21 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
     }, [searchQuery, projects, tasks]);
 
     const handleTaskSelect = (projectId: string, taskId: string) => {
-      selectProject(projectId);
-      selectTask(taskId);
+      // Instead of directly updating state, navigate to the URL
+      router.push(`/?project=${projectId}&task=${taskId}`);
       setSearchQuery("");
+    };
+
+    // Handle navigation to the first project when clicking Home
+    const handleHomeClick = (e: React.MouseEvent) => {
+      e.preventDefault();
+      if (projects.length > 0) {
+        // Sort projects by creation date (newest first) to match sidebar order
+        const sortedProjects = [...projects].sort((a, b) => 
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+        router.push(`/?project=${sortedProjects[0].id}`);
+      }
     };
 
     // Close search results when clicking outside
@@ -103,21 +121,49 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                 <BreadcrumbList>
                   <BreadcrumbItem className="pointer-events-auto">
                     <BreadcrumbLink 
-                      href="#"
+                      href="/"
+                      onClick={handleHomeClick}
                       className="text-muted-foreground hover:text-foreground"
                     >
-                      Projects
+                      Home
                     </BreadcrumbLink>
                   </BreadcrumbItem>
                   <BreadcrumbSeparator />
                   <BreadcrumbItem>
-                    <BreadcrumbLink 
-                      href="#"
-                      className="font-medium"
-                    >
-                      {currentProject?.title || 'Default Project'}
-                    </BreadcrumbLink>
+                    {selectedProjectId && (
+                      <BreadcrumbLink 
+                        asChild
+                        className="font-medium"
+                      >
+                        <Link href={`/?project=${selectedProjectId}`}>
+                          {currentProject?.title || 'Default Project'}
+                        </Link>
+                      </BreadcrumbLink>
+                    )}
+                    {!selectedProjectId && (
+                      <BreadcrumbLink 
+                        href="#"
+                        className="font-medium"
+                      >
+                        Default Project
+                      </BreadcrumbLink>
+                    )}
                   </BreadcrumbItem>
+                  {currentTask && (
+                    <>
+                      <BreadcrumbSeparator />
+                      <BreadcrumbItem>
+                        <BreadcrumbLink 
+                          asChild
+                          className="font-medium"
+                        >
+                          <Link href={`/?project=${selectedProjectId}&task=${selectedTaskId}`}>
+                            {currentTask.title}
+                          </Link>
+                        </BreadcrumbLink>
+                      </BreadcrumbItem>
+                    </>
+                  )}
                 </BreadcrumbList>
               </Breadcrumb>
             </div>
@@ -174,10 +220,12 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                   </div>
                 )}
               </div>
-              <Button variant="outline" className="shrink-0 h-8">
-                <Share2 className="h-4" /> 
-                <span>Share</span>
-              </Button>
+              <ShareDialog projectId={selectedProjectId} taskId={selectedTaskId}>
+                <Button variant="outline" className="shrink-0 h-8">
+                  <Share2 className="h-4" /> 
+                  <span>Share</span>
+                </Button>
+              </ShareDialog>
             </div>
           </div>
         </header>

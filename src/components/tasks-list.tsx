@@ -12,6 +12,7 @@ import {
 import { useTask } from "@/contexts/TaskContext"
 import { Database } from "@/types/database.types"
 import { Button } from "@/components/ui/button"
+import { useRouter } from "next/navigation"
 
 type Task = Database['public']['Tables']['tasks']['Row']
 
@@ -100,11 +101,11 @@ export function TasksList({ className }: TasksListProps) {
     tasks, 
     selectedTaskId, 
     selectedProjectId,
-    selectTask, 
     updateTask,
     addTask 
   } = useTask()
   const [isCollapsed, setIsCollapsed] = React.useState(false)
+  const router = useRouter()
 
   // Filter tasks by current project
   const projectTasks = React.useMemo(() => {
@@ -118,8 +119,9 @@ export function TasksList({ className }: TasksListProps) {
 
   const handleTaskClick = (e: React.MouseEvent, taskId: string) => {
     e.stopPropagation()
-    selectTask(taskId)
-    // Focus on the description editor after a short delay to ensure the editor is mounted
+    if (selectedProjectId) {
+      router.push(`/?project=${selectedProjectId}&task=${taskId}`);
+    }
     setTimeout(() => {
       const editor = document.querySelector(`[data-task-id="${taskId}"] .ProseMirror`)
       if (editor instanceof HTMLElement) {
@@ -140,7 +142,37 @@ export function TasksList({ className }: TasksListProps) {
     if (selectedProjectId) {
       const newTask = await addTask(selectedProjectId);
       if (newTask) {
-        selectTask(newTask.id);
+        // Update URL and ensure task is selected
+        router.push(`/?project=${selectedProjectId}&task=${newTask.id}`);
+        
+        // Focus the title input after navigation with multiple attempts
+        const focusInput = () => {
+          const titleInput = document.querySelector(`[data-task-id="${newTask.id}"] input[type="text"]`);
+          if (titleInput instanceof HTMLInputElement) {
+            titleInput.focus();
+            titleInput.select();
+            
+            // Ensure the task is visible in the list
+            const taskElement = document.querySelector(`[data-task-id="${newTask.id}"]`);
+            if (taskElement) {
+              taskElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            
+            return true;
+          }
+          return false;
+        };
+        
+        // Try multiple times with increasing delays
+        setTimeout(() => {
+          if (!focusInput()) {
+            setTimeout(() => {
+              if (!focusInput()) {
+                setTimeout(focusInput, 300);
+              }
+            }, 200);
+          }
+        }, 100);
       }
     }
   };
@@ -220,9 +252,13 @@ export function TasksList({ className }: TasksListProps) {
                           </div>
                           <div className="flex items-center gap-2">
                             <div className="flex-1 min-w-0">
-                              {task.description && (
+                              {task.description ? (
                                 <div className="text-xs text-muted-foreground opacity-70 line-clamp-1">
                                   {task.description.replace(/<[^>]*>/g, '')}
+                                </div>
+                              ) : (
+                                <div className="text-xs text-muted-foreground opacity-70 line-clamp-1">
+                                  No description added
                                 </div>
                               )}
                             </div>

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { toast } from 'sonner';
 import { DatabaseService } from '@/lib/services/database';
 import { Database } from '@/types/database.types';
@@ -13,6 +14,9 @@ type TaskMetadata = {
 type Task = Database['public']['Tables']['tasks']['Row'] & TaskMetadata;
 
 type Project = Database['public']['Tables']['projects']['Row'];
+
+type ProjectShare = Database['public']['Tables']['project_shares']['Row'];
+type ProjectVisibility = Database['public']['Tables']['projects']['Row']['visibility'];
 
 interface TaskContextType {
   projects: Project[];
@@ -32,6 +36,10 @@ interface TaskContextType {
   selectTask: (id: string | null) => void;
   addTag: (tag: string) => void;
   availableTags: string[];
+  updateProjectVisibility: (projectId: string, visibility: ProjectVisibility) => Promise<void>;
+  shareProjectWithUser: (projectId: string, email: string) => Promise<ProjectShare>;
+  getProjectShares: (projectId: string) => Promise<ProjectShare[]>;
+  removeProjectShare: (shareId: string) => Promise<void>;
 }
 
 const TaskContext = createContext<TaskContextType | undefined>(undefined);
@@ -45,6 +53,10 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [availableTags, setAvailableTags] = useState<string[]>([]);
+  
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const pathname = usePathname();
 
   const loadAllTasks = useCallback(async () => {
     setIsLoading(true);
@@ -106,6 +118,96 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     loadProjects();
     loadAllTasks();
   }, [loadProjects, loadAllTasks]);
+
+  // Track the last URL we processed to prevent loops
+  const lastProcessedUrl = useRef<string | null>(null);
+  
+  // Single effect to handle URL synchronization in both directions
+  useEffect(() => {
+    const currentUrl = searchParams.toString();
+    const projectId = searchParams.get('project');
+    const taskId = searchParams.get('task');
+    
+    // If this is the same URL we just processed, skip to prevent loops
+    if (lastProcessedUrl.current === currentUrl) {
+      return;
+    }
+    
+    // Update our reference of the last processed URL
+    lastProcessedUrl.current = currentUrl;
+    
+    // Case 1: URL has changed, update state
+    if (projectId !== selectedProjectId || taskId !== selectedTaskId) {
+      // Handle project selection
+      if (projectId && projects.some(p => p.id === projectId)) {
+        // Only update if different from current selection
+        if (selectedProjectId !== projectId) {
+          setSelectedProjectId(projectId);
+          
+          // Clear task selection if changing projects
+          if (selectedTaskId && tasks.some(t => t.id === selectedTaskId)) {
+            const task = tasks.find(t => t.id === selectedTaskId);
+            if (task && task.project_id !== projectId) {
+              setSelectedTaskId(null);
+            }
+          }
+        }
+      } else if (projects.length > 0 && !selectedProjectId) {
+        // If no project in URL but we have projects, select the first one
+        setSelectedProjectId(projects[0].id);
+      }
+      
+      // Handle task selection
+      if (taskId && projectId) {
+        const taskExists = tasks.some(t => t.id === taskId);
+        const taskBelongsToProject = tasks.some(t => t.id === taskId && t.project_id === projectId);
+        
+        if (taskExists && taskBelongsToProject) {
+          // Valid task for current project
+          if (selectedTaskId !== taskId) {
+            setSelectedTaskId(taskId);
+          }
+        } else if (selectedTaskId !== null) {
+          // Task doesn't exist or doesn't belong to current project
+          setSelectedTaskId(null);
+        }
+      } else if (taskId && !projectId && selectedTaskId !== null) {
+        // Task without project is invalid
+        setSelectedTaskId(null);
+      }
+    } 
+    // Case 2: State has changed, update URL
+    else if ((selectedProjectId && !projectId) || 
+             (selectedTaskId && !taskId) || 
+             (selectedTaskId === null && taskId)) {
+      
+      const newParams = new URLSearchParams();
+      
+      // Add project to URL if selected
+      if (selectedProjectId) {
+        newParams.set('project', selectedProjectId);
+      }
+      
+      // Add task to URL if selected and belongs to current project
+      if (selectedTaskId && selectedProjectId) {
+        const taskBelongsToProject = tasks.some(
+          t => t.id === selectedTaskId && t.project_id === selectedProjectId
+        );
+        
+        if (taskBelongsToProject) {
+          newParams.set('task', selectedTaskId);
+        }
+      }
+      
+      const newUrl = `${pathname}?${newParams.toString()}`;
+      
+      // Only update if URL would actually change
+      if (newUrl !== `${pathname}?${currentUrl}`) {
+        lastProcessedUrl.current = newParams.toString();
+        router.replace(newUrl, { scroll: false });
+      }
+    }
+  }, [searchParams, selectedProjectId, selectedTaskId, projects, tasks, pathname, router]);
 
   // Refresh tasks when a task is added/updated/deleted
   const refreshTasks = useCallback(() => {
@@ -192,6 +294,10 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
 
       const task = await DatabaseService.createTask(projectId, newTitle);
       await refreshTasks(); // Refresh all tasks after adding
+      
+      // Automatically select the new task
+      setSelectedTaskId(task.id);
+      
       toast.success('Task created');
       return task;
     } catch (error) {
@@ -272,6 +378,68 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     setSelectedTaskId(id);
   }
 
+  async function updateProjectVisibility(projectId: string, visibility: ProjectVisibility) {
+    try {
+      await DatabaseService.updateProjectVisibility(projectId, visibility);
+      
+      // Update the local projects state
+      setProjects(prev => prev.map(p => 
+        p.id === projectId ? { ...p, visibility } : p
+      ));
+      
+      toast.success('Project visibility updated');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to update project visibility';
+      console.error('Error updating project visibility:', error);
+      toast.error('Failed to update project visibility', {
+        description: message
+      });
+      throw error;
+    }
+  }
+
+  async function shareProjectWithUser(projectId: string, email: string) {
+    try {
+      const share = await DatabaseService.shareProjectWithUser(projectId, email);
+      toast.success('Project shared successfully');
+      return share;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to share project';
+      console.error('Error sharing project:', error);
+      toast.error('Failed to share project', {
+        description: message
+      });
+      throw error;
+    }
+  }
+
+  async function getProjectShares(projectId: string) {
+    try {
+      return await DatabaseService.getProjectShares(projectId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to get project shares';
+      console.error('Error getting project shares:', error);
+      toast.error('Failed to get project shares', {
+        description: message
+      });
+      throw error;
+    }
+  }
+
+  async function removeProjectShare(shareId: string) {
+    try {
+      await DatabaseService.removeProjectShare(shareId);
+      toast.success('Share removed');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to remove share';
+      console.error('Error removing project share:', error);
+      toast.error('Failed to remove share', {
+        description: message
+      });
+      throw error;
+    }
+  }
+
   return (
     <TaskContext.Provider
       value={{
@@ -292,6 +460,10 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         selectTask,
         addTag,
         availableTags,
+        updateProjectVisibility,
+        shareProjectWithUser,
+        getProjectShares,
+        removeProjectShare,
       }}
     >
       {children}
