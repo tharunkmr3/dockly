@@ -36,7 +36,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
 import { Label } from "@/components/ui/label"
-import { cn } from "@/lib/utils"
+import { cn, isTauri } from "@/lib/utils"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useTask } from "@/contexts/TaskContext"
 import { Button } from "./ui/button"
@@ -197,6 +197,7 @@ export function AppSidebar({
   const [searchQuery, setSearchQuery] = React.useState("");
   const editInputRef = React.useRef<HTMLInputElement>(null);
   const router = useRouter();
+  const isTauriApp = isTauri();
   
   const shouldHide = !isMobile && state === "collapsed";
 
@@ -242,7 +243,9 @@ export function AppSidebar({
     setEditingName(newTitle);
     
     // Use router instead of directly updating state
-    router.push(`/?project=${newProject.id}`);
+    router.replace(`/tasks?project=${newProject.id}`, {
+      scroll: false
+    });
     
     // Focus the input after it's rendered
     setTimeout(() => {
@@ -331,7 +334,7 @@ export function AppSidebar({
       )} 
       {...props}
     >
-      <SidebarHeader className="flex-shrink-0 select-none" data-tauri-drag-region>
+      <SidebarHeader className="flex-shrink-0 select-none" data-tauri-drag-region={isTauriApp}>
         <div className={cn(
           "flex items-center gap-2 px-2 pt-[5px] pb-2 ml-16 pointer-events-none",
           shouldHide && "justify-center pl-6"
@@ -351,7 +354,8 @@ export function AppSidebar({
           />
         </div>
         <div className={cn(
-          "transition-opacity duration-200 pointer-events-auto [data-tauri-drag-region=false]",
+          "transition-opacity duration-200",
+          isTauriApp && "pointer-events-auto [data-tauri-drag-region=false]",
           shouldHide && "opacity-0"
         )}>
           <SearchForm onSearch={setSearchQuery} />
@@ -401,7 +405,7 @@ export function AppSidebar({
                               selectProject(project.id);
                               
                               // Then update URL without triggering a navigation
-                              await router.replace(`/?project=${project.id}`, {
+                              await router.replace(`/tasks?project=${project.id}`, {
                                 scroll: false
                               });
                               

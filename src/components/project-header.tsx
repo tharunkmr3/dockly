@@ -19,7 +19,7 @@ import {
 
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn, isTauri } from "@/lib/utils";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useTask } from "@/contexts/TaskContext";
 import { ShareDialog } from "@/components/share-dialog";
@@ -34,6 +34,7 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
     const [searchQuery, setSearchQuery] = React.useState("");
     const searchResultsRef = React.useRef<HTMLDivElement>(null);
     const router = useRouter();
+    const isTauriApp = isTauri();
   
     const currentProject = projects.find(p => p.id === selectedProjectId);
     const currentTask = selectedTaskId && selectedProjectId ? 
@@ -75,21 +76,24 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
       return results;
     }, [searchQuery, projects, tasks]);
 
-    const handleTaskSelect = (projectId: string, taskId: string) => {
+    const handleTaskSelect = (e: React.MouseEvent, projectId: string, taskId: string) => {
+      e.preventDefault();
+      e.stopPropagation();
       // Instead of directly updating state, navigate to the URL
-      router.push(`/?project=${projectId}&task=${taskId}`);
+      router.push(`/tasks?project=${projectId}&task=${taskId}`);
       setSearchQuery("");
     };
 
     // Handle navigation to the first project when clicking Home
     const handleHomeClick = (e: React.MouseEvent) => {
       e.preventDefault();
+      e.stopPropagation();
       if (projects.length > 0) {
         // Sort projects by creation date (newest first) to match sidebar order
         const sortedProjects = [...projects].sort((a, b) => 
           new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
         );
-        router.push(`/?project=${sortedProjects[0].id}`);
+        router.push(`/tasks?project=${sortedProjects[0].id}`);
       }
     };
 
@@ -108,15 +112,21 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
     return (
         <header className={cn(
           "flex w-full py-2 shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-[[data-collapsible=icon]]/sidebar-wrapper:h-12 sticky top-0 z-10 bg-neutral-950",
-          "transition-all duration-200 titlebar select-none",
+          "transition-all duration-200",
+          isTauriApp && "titlebar select-none",
           state === "collapsed" && "pl-16",
           className
-        )} id="titlebar" data-tauri-drag-region>
-          <div className="flex items-center justify-between gap-4 px-3 w-full pointer-events-none">
+        )} id="titlebar" data-tauri-drag-region={isTauriApp}>
+          <div className={cn(
+            "flex items-center justify-between gap-4 px-3 w-full",
+            isTauriApp && "pointer-events-none"
+          )}>
             <div className="flex items-center gap-4">
-              <div className="pointer-events-auto [data-tauri-drag-region=false]">
-                <SidebarInset><SidebarTrigger/><div className='w-[1px] h-4 bg-gray-700'></div></SidebarInset>
-              </div>
+              {isTauriApp && (
+                <div className="pointer-events-auto [data-tauri-drag-region=false]">
+                  <SidebarInset><SidebarTrigger/><div className='w-[1px] h-4 bg-gray-700'></div></SidebarInset>
+                </div>
+              )}
               <Breadcrumb>
                 <BreadcrumbList>
                   <BreadcrumbItem className="pointer-events-auto">
@@ -167,7 +177,10 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                 </BreadcrumbList>
               </Breadcrumb>
             </div>
-            <div className="flex items-center gap-2 pointer-events-auto [data-tauri-drag-region=false]">
+            <div className={cn(
+              "flex items-center gap-2",
+              isTauriApp && "pointer-events-auto [data-tauri-drag-region=false]"
+            )}>
               {isSaving && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-3 w-3 animate-spin" />
@@ -196,7 +209,7 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                         {tasks.map((task) => (
                           <div
                             key={task.id}
-                            onClick={() => handleTaskSelect(projectId, task.id)}
+                            onClick={(e) => handleTaskSelect(e, projectId, task.id)}
                             className="flex items-center gap-2 px-2 py-1.5 hover:bg-neutral-800 cursor-pointer"
                           >
                             <div className={cn(

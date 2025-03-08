@@ -148,22 +148,44 @@ const TaskItem = ({ task, isSelected, isChecked, onCheck, onClick }: {
     opacity: isDragging ? 0.3 : undefined,
   } : undefined;
 
+  const handleClick = (e: React.MouseEvent) => {
+    // Stop event from bubbling up and prevent default behavior
+    e.preventDefault();
+    e.stopPropagation();
+
+    // Only handle click if it's directly on the task container or title
+    const target = e.target as HTMLElement;
+    const isTaskContainer = target.closest('[data-task-container]');
+    const isButton = target.closest('button');
+    const isInput = target.closest('input');
+    
+    if (isTaskContainer && !isButton && !isInput) {
+      onClick(e);
+    }
+  };
+
   return (
     <div
       ref={setNodeRef}
       style={style}
       data-task-id={task.id}
+      data-task-container
       className={cn(
         "group relative flex flex-col p-3 hover:bg-neutral-700/30 active:bg-neutral-700 rounded-lg cursor-pointer transition-colors",
         isSelected && "bg-neutral-700",
         isChecked && "bg-neutral-800/50",
         "select-none"
       )}
-      onClick={onClick}
+      onClick={handleClick}
     >
       <div className="flex gap-2">
         <button
-          onClick={onCheck}
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            onCheck(e);
+          }}
           className={cn(
             "mt-1 flex h-4 w-4 items-center justify-center rounded-full border transition-colors",
             isChecked
@@ -247,21 +269,68 @@ export function TasksList({ className }: TasksListProps) {
     return groupTasksByPinnedAndDate(projectTasks);
   }, [projectTasks]);
 
-  const handleTaskClick = (e: React.MouseEvent, taskId: string) => {
-    e.stopPropagation()
-    if (selectedProjectId) {
-      router.push(`/?project=${selectedProjectId}&task=${taskId}`);
+  const handleTaskClick = async (e: React.MouseEvent, taskId: string) => {
+    // Prevent any default behavior and stop propagation
+    e.preventDefault();
+    e.stopPropagation();
+
+    // Only proceed if we have both a project ID and task ID
+    if (!selectedProjectId || !taskId) {
+      console.log('[TasksList] Missing required IDs:', { selectedProjectId, taskId });
+      return;
     }
-    setTimeout(() => {
-      const editor = document.querySelector(`[data-task-id="${taskId}"] .ProseMirror`)
-      if (editor instanceof HTMLElement) {
-        editor.focus()
-      }
-    }, 100)
-  }
+
+    // Check if we're already on this task
+    const currentTask = new URLSearchParams(window.location.search).get('task');
+    if (currentTask === taskId) {
+      console.log('[TasksList] Already on this task:', { taskId });
+      return;
+    }
+
+    console.log('[TasksList] Task clicked:', { 
+      taskId, 
+      type: e.type,
+      currentTask,
+      selectedProjectId,
+      defaultPrevented: e.defaultPrevented,
+      target: e.target,
+      currentTarget: e.currentTarget,
+      eventPhase: e.eventPhase,
+      bubbles: e.bubbles,
+      cancelable: e.cancelable
+    });
+
+    try {
+      console.log('[TasksList] Starting navigation to:', `/?project=${selectedProjectId}&task=${taskId}`);
+      // Use replace instead of push to avoid adding to history stack
+      await router.replace(`/tasks?project=${selectedProjectId}&task=${taskId}`, {
+        scroll: false
+      });
+      console.log('[TasksList] Navigation completed');
+    } catch (error: unknown) {
+      console.error('[TasksList] Navigation error:', error);
+    }
+  };
+
+  // Add effect to track selected task changes
+  React.useEffect(() => {
+    console.log('[TasksList] Selected task changed:', { selectedTaskId });
+  }, [selectedTaskId]);
+
+  // Add effect to track project changes
+  React.useEffect(() => {
+    console.log('[TasksList] Selected project changed:', { selectedProjectId });
+  }, [selectedProjectId]);
+
+  // Add effect to track filtered tasks
+  React.useEffect(() => {
+    console.log('[TasksList] Project tasks updated:', { count: projectTasks.length });
+  }, [projectTasks]);
 
   const handleCheckboxClick = (e: React.MouseEvent, taskId: string) => {
-    e.stopPropagation()
+    console.log('[TasksList] Checkbox clicked:', { taskId, type: e.type });
+    e.preventDefault();
+    e.stopPropagation();
     
     setSelectedTasks(prev => {
       if (prev.includes(taskId)) {
@@ -298,7 +367,9 @@ export function TasksList({ className }: TasksListProps) {
       const newTask = await addTask(selectedProjectId);
       if (newTask) {
         // Update URL and ensure task is selected
-        router.push(`/?project=${selectedProjectId}&task=${newTask.id}`);
+        await router.replace(`/tasks?project=${selectedProjectId}&task=${newTask.id}`, {
+          scroll: false
+        });
         
         // Focus the title input after navigation with multiple attempts
         const focusInput = () => {
