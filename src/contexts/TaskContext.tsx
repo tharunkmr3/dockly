@@ -6,6 +6,8 @@ import { toast } from 'sonner';
 import { DatabaseService } from '@/lib/services/database';
 import { Database } from '@/types/database.types';
 import { useAuthContext } from '@/contexts/AuthContext';
+import { supabase } from '@/lib/supabase';
+import { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 
 type TaskMetadata = {
   tags?: string[];
@@ -149,6 +151,104 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       setIsLoading(false);
     }
   }, [searchParams, selectedProjectId, projectsLoaded]);
+
+  // Set up realtime subscriptions
+  useEffect(() => {
+    if (!session) return;
+
+    // Subscribe to projects changes
+    const projectsSubscription = supabase
+      .channel('projects-changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'projects'
+        },
+        async (payload: RealtimePostgresChangesPayload<Project>) => {
+          // Handle different types of changes
+          if (payload.eventType === 'INSERT') {
+            setProjects(prev => [...prev, payload.new]);
+          } else if (payload.eventType === 'UPDATE') {
+            setProjects(prev => prev.map(p => p.id === payload.new.id ? payload.new : p));
+          } else if (payload.eventType === 'DELETE') {
+            setProjects(prev => prev.filter(p => p.id !== payload.old.id));
+            if (selectedProjectId === payload.old.id) {
+              const remainingProjects = projects.filter(p => p.id !== payload.old.id);
+              setSelectedProjectId(remainingProjects.length > 0 ? remainingProjects[0].id : null);
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    // Subscribe to tasks changes
+    const tasksSubscription = supabase
+      .channel('tasks-changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'tasks'
+        },
+        async (payload: RealtimePostgresChangesPayload<Task>) => {
+          if (payload.eventType === 'INSERT') {
+            setTasks(prev => {
+              const newTask = {
+                ...payload.new,
+                tags: [],
+                cursorPosition: undefined
+              };
+              return [...prev, newTask];
+            });
+          } else if (payload.eventType === 'UPDATE') {
+            setTasks(prev => prev.map(t => {
+              if (t.id === payload.new.id) {
+                // Preserve metadata when updating
+                return {
+                  ...payload.new,
+                  tags: t.tags || [],
+                  cursorPosition: t.cursorPosition
+                };
+              }
+              return t;
+            }));
+          } else if (payload.eventType === 'DELETE') {
+            setTasks(prev => prev.filter(t => t.id !== payload.old.id));
+            if (selectedTaskId === payload.old.id) {
+              setSelectedTaskId(null);
+            }
+          }
+        }
+      )
+      .subscribe();
+
+    // Subscribe to project shares changes
+    const sharesSubscription = supabase
+      .channel('shares-changes')
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'project_shares'
+        },
+        async () => {
+          // Refresh projects when shares change to update visibility
+          await loadProjects();
+        }
+      )
+      .subscribe();
+
+    // Cleanup subscriptions
+    return () => {
+      projectsSubscription.unsubscribe();
+      tasksSubscription.unsubscribe();
+      sharesSubscription.unsubscribe();
+    };
+  }, [session, selectedProjectId, selectedTaskId, projects, loadProjects]);
 
   // Load projects only once when session is available
   useEffect(() => {

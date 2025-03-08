@@ -32,7 +32,9 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
     const { state } = useSidebar();
     const { projects, tasks, selectedProjectId, selectedTaskId, isSaving } = useTask();
     const [searchQuery, setSearchQuery] = React.useState("");
+    const [showSaving, setShowSaving] = React.useState(false);
     const searchResultsRef = React.useRef<HTMLDivElement>(null);
+    const savingTimeoutRef = React.useRef<NodeJS.Timeout>();
     const router = useRouter();
     const pathname = usePathname();
     const isTauriApp = isTauri();
@@ -125,6 +127,26 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
       document.addEventListener("mousedown", handleClickOutside);
       return () => document.removeEventListener("mousedown", handleClickOutside);
     }, []);
+
+    // Handle the delayed showing of saving indicator
+    React.useEffect(() => {
+        if (isSaving) {
+            savingTimeoutRef.current = setTimeout(() => {
+                setShowSaving(true);
+            }, 2000);
+        } else {
+            if (savingTimeoutRef.current) {
+                clearTimeout(savingTimeoutRef.current);
+            }
+            setShowSaving(false);
+        }
+
+        return () => {
+            if (savingTimeoutRef.current) {
+                clearTimeout(savingTimeoutRef.current);
+            }
+        };
+    }, [isSaving]);
   
     return (
         <header className={cn(
@@ -209,7 +231,7 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
               "flex items-center gap-2",
               isTauriApp && "pointer-events-auto [data-tauri-drag-region=false]"
             )}>
-              {isSaving && (
+              {showSaving && (
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Loader2 className="h-3 w-3 animate-spin" />
                   <span>Saving</span>
