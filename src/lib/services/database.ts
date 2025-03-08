@@ -1,10 +1,5 @@
-import { createClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database.types'
-
-const supabase = createClient<Database>(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
+import { supabase } from '@/lib/supabase'
 
 type Project = Database['public']['Tables']['projects']['Row']
 type Task = Database['public']['Tables']['tasks']['Row']
@@ -15,16 +10,36 @@ type ProjectVisibility = Database['public']['Tables']['projects']['Row']['visibi
 export class DatabaseService {
   // Projects
   static async getProjects(): Promise<Project[]> {
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) throw new Error("Not authenticated")
+    try {
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError) {
+        console.error('Authentication error:', authError);
+        throw new Error('Authentication failed - please try signing in again');
+      }
+      
+      if (!user) {
+        throw new Error('Not authenticated - please sign in to view projects');
+      }
 
-    const { data, error } = await supabase
-      .from('projects')
-      .select('*')
-      .order('created_at', { ascending: false })
+      const { data, error } = await supabase
+        .from('projects')
+        .select('*')
+        .order('created_at', { ascending: false });
 
-    if (error) throw error
-    return data
+      if (error) {
+        console.error('Error loading projects:', error);
+        throw new Error(`Failed to load projects: ${error.message}`);
+      }
+
+      if (!data) {
+        throw new Error('No projects data received from the server');
+      }
+
+      return data;
+    } catch (error) {
+      console.error('Error in getProjects:', error);
+      throw error;
+    }
   }
 
   static async createProject(title: string): Promise<Project> {
@@ -131,32 +146,65 @@ export class DatabaseService {
 
   // Tasks
   static async getAllTasks(): Promise<Task[]> {
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) throw new Error("Not authenticated")
+    try {
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError) {
+        console.error('Authentication error:', authError);
+        throw new Error('Authentication failed - please try signing in again');
+      }
+      
+      if (!user) {
+        throw new Error('Not authenticated - please sign in to view tasks');
+      }
 
-    const { data, error } = await supabase
-      .from('tasks')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
+      const { data, error } = await supabase
+        .from('tasks')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false });
 
-    if (error) throw error
-    return data
+      if (error) {
+        console.error('Error loading tasks:', error);
+        throw new Error(`Failed to load tasks: ${error.message}`);
+      }
+
+      if (!data) {
+        throw new Error('No tasks data received from the server');
+      }
+
+      return data;
+    } catch (error) {
+      console.error('Error in getAllTasks:', error);
+      throw error;
+    }
   }
 
   static async getTasks(projectId: string): Promise<Task[]> {
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user) throw new Error("Not authenticated")
+    if (!user) throw new Error("Not authenticated - please sign in to view tasks")
 
-    const { data, error } = await supabase
-      .from('tasks')
-      .select('*')
-      .eq('project_id', projectId)
-      .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
+    try {
+      const { data, error } = await supabase
+        .from('tasks')
+        .select('*')
+        .eq('project_id', projectId)
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: false })
 
-    if (error) throw error
-    return data
+      if (error) {
+        console.error('Error loading project tasks:', error);
+        throw new Error(`Failed to load project tasks: ${error.message}`);
+      }
+
+      if (!data) {
+        throw new Error('No task data received from the server');
+      }
+
+      return data;
+    } catch (error) {
+      console.error('Error in getTasks:', error);
+      throw error;
+    }
   }
 
   static async createTask(projectId: string, title: string): Promise<Task> {

@@ -1,9 +1,9 @@
 import { Inter } from "next/font/google";
 import "@/styles/globals.css";
 import { WindowControls } from "@/components/window-controls";
-import { AuthProvider } from "@/components/auth-provider";
-import { AuthGuard } from "@/components/auth-guard";
-import { Toaster } from "@/components/ui/toaster";
+import { AuthProvider } from "@/contexts/AuthContext";
+import { AuthGuard } from "@/components/AuthGuard";
+import { Toaster } from "@/components/ui/sonner";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -18,7 +18,7 @@ export default function RootLayout({
         <WindowControls />
         <AuthProvider>
           <AuthGuard>
-            <main className="flex-1 overflow-auto">
+            <main className="flex-1 overflow-hidden">
               {children}
             </main>
           </AuthGuard>

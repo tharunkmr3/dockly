@@ -1,3 +1,5 @@
+'use client';
+
 // Add diagnostic logging at the top of the file
 console.log('AuthGuard component initializing');
 

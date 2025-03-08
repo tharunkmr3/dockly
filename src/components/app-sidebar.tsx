@@ -1,6 +1,6 @@
 import * as React from "react"
 import Image from "next/image"
-import { useRouter } from "next/navigation"
+import { useRouter, usePathname } from "next/navigation"
 import {
   User,
   LogOut,
@@ -12,7 +12,8 @@ import {
   Search,
   Plus,
   Trash2,
-  Settings2
+  Settings2,
+  RotateCw
 } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
@@ -191,15 +192,32 @@ export function AppSidebar({
   activeDroppableId?: string | null 
 }) {
   const { state, isMobile, setOpenMobile } = useSidebar();
-  const { projects, selectedProjectId, addProject, updateProject, deleteProject, selectProject } = useTask();
+  const { 
+    projects, 
+    selectedProjectId, 
+    addProject, 
+    updateProject, 
+    deleteProject, 
+    selectProject,
+    refreshProjects,
+    isLoading 
+  } = useTask();
   const [editingProjectId, setEditingProjectId] = React.useState<string | null>(null);
   const [editingName, setEditingName] = React.useState("");
   const [searchQuery, setSearchQuery] = React.useState("");
   const editInputRef = React.useRef<HTMLInputElement>(null);
   const router = useRouter();
+  const pathname = usePathname();
   const isTauriApp = isTauri();
   
   const shouldHide = !isMobile && state === "collapsed";
+
+  // Deselect project when not on tasks page
+  React.useEffect(() => {
+    if (pathname !== '/tasks' && selectedProjectId) {
+      selectProject(null);
+    }
+  }, [pathname, selectedProjectId, selectProject]);
 
   // Filter projects based on search query
   const filteredProjects = React.useMemo(() => {
@@ -265,36 +283,36 @@ export function AppSidebar({
     setEditingName(project.title);
   };
 
-  const handleFinishEditing = (forceSave: boolean = true) => {
+  const handleFinishEditing = React.useCallback(async (forceSave: boolean = true) => {
     if (editingProjectId && editingName.trim() && forceSave) {
       const project = projects.find(p => p.id === editingProjectId);
-      if (project) {
-        updateProject({ ...project, title: editingName.trim() });
+      if (project && project.title !== editingName.trim()) {
+        await updateProject({ ...project, title: editingName.trim() });
       }
     }
+    const cursorPosition = editInputRef.current ? editInputRef.current.selectionStart : 0;
     setEditingProjectId(null);
     setEditingName("");
-  };
+    if (editInputRef.current) {
+      editInputRef.current.focus();
+      editInputRef.current.setSelectionRange(cursorPosition, cursorPosition);
+    }
+  }, [editingProjectId, editingName, projects, updateProject]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    e.stopPropagation();
     if (e.key === "Enter") {
       e.preventDefault();
+      e.stopPropagation();
       handleFinishEditing(true);
     } else if (e.key === "Escape") {
       e.preventDefault();
+      e.stopPropagation();
       handleFinishEditing(false);
     }
   };
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    e.stopPropagation();
-    e.preventDefault();
-    setEditingName(e.target.value);
-  };
-
   const ProjectDroppable = ({ project, children }: { project: { id: string }, children: React.ReactNode }) => {
-    const { setNodeRef } = useDroppable({
+    const { isOver, setNodeRef } = useDroppable({
       id: project.id,
       data: {
         type: 'project',
@@ -306,16 +324,37 @@ export function AppSidebar({
       <div 
         ref={setNodeRef}
         className={cn(
-          "transition-all duration-150",
-          activeDroppableId === project.id && (
-            "bg-blue-500/10 rounded-lg ring-2 ring-blue-500/40 ring-offset-2 ring-offset-neutral-900"
-          )
+          "relative",
+          isOver && "after:absolute after:inset-0 after:rounded-lg after:border-1 after:border-blue-500 after:bg-blue-500/10"
         )}
       >
         {children}
       </div>
     );
   };
+
+  React.useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (editInputRef.current && !editInputRef.current.contains(event.target as Node)) {
+        handleFinishEditing(true);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [editInputRef, handleFinishEditing]);
+
+  // Define a ref to store the cursor position
+  const cursorPositionRef = React.useRef<number>(0);
+
+  React.useLayoutEffect(() => {
+    if (editInputRef.current) {
+      // Restore cursor position after state update
+      editInputRef.current.setSelectionRange(cursorPositionRef.current, cursorPositionRef.current);
+    }
+  }, [editingName]);
 
   return (
     <Sidebar 
@@ -364,12 +403,30 @@ export function AppSidebar({
       <SidebarContent className="flex-1 overflow-y-auto">
         <SidebarGroup>
           <div className="flex items-center justify-between mb-1 pr-2">
-            <SidebarGroupLabel className={cn(
-              "transition-opacity duration-200 py-0",
-              shouldHide && "opacity-0"
-            )}>
-              Projects {filteredProjects.length !== projects.length && `(${filteredProjects.length})`}
-            </SidebarGroupLabel>
+            <div className="flex items-center gap-2">
+              <SidebarGroupLabel className={cn(
+                "transition-opacity duration-200 py-0",
+                shouldHide && "opacity-0"
+              )}>
+                Projects {filteredProjects.length !== projects.length && `(${filteredProjects.length})`}
+              </SidebarGroupLabel>
+              
+            </div>
+            <div className="flex items-center">
+            <Button
+                variant="ghost"
+                size="icon"
+                className={cn(
+                  "h-6 w-6",
+                  "transition-opacity duration-200",
+                  shouldHide && "opacity-0",
+                  isLoading && "animate-spin"
+                )}
+                onClick={refreshProjects}
+                disabled={isLoading}
+              >
+                <RotateCw className="h-[12px] w-[12px] opacity-50 hover:opacity-0" />
+              </Button>
             <Button
               variant="ghost"
               size="icon"
@@ -382,16 +439,20 @@ export function AppSidebar({
             >
               <Plus className="h-4 w-4" />
             </Button>
+            </div>
           </div>
           <SidebarGroupContent>
             <SidebarMenu>
               {filteredProjects.map((project) => (
-                <SidebarMenuItem key={project.id}>
-                  <ProjectDroppable project={project}>
-                    <SidebarMenuButton 
+                <ProjectDroppable key={project.id} project={project}>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
                       asChild
-                      tooltip={shouldHide ? project.title : undefined}
-                      data-active={project.id === selectedProjectId}
+                      className={cn(
+                        "flex items-center gap-2 w-full rounded-lg transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-700 relative group",
+                        selectedProjectId === project.id && "bg-neutral-800",
+                        activeDroppableId === project.id && "ring-2 ring-blue-500"
+                      )}
                     >
                       <div className="group relative">
                         <div
@@ -418,7 +479,7 @@ export function AppSidebar({
                           onDoubleClick={(e) => handleStartEditing(project, e)}
                           className={cn(
                             "flex items-center gap-2 w-full relative",
-                            "transition-colors duration-200",
+                            "transition-all duration-150 ease-in-out",
                             "hover:bg-neutral-800/50 rounded-lg px-2 py-1.5",
                             project.id === selectedProjectId ? "bg-neutral-800 text-foreground" : "text-muted-foreground",
                             "group/project cursor-pointer"
@@ -435,23 +496,21 @@ export function AppSidebar({
                           </div>
                           {editingProjectId === project.id ? (
                             <div 
-                              onClick={(e) => e.stopPropagation()} 
-                              onMouseDown={(e) => e.stopPropagation()}
                               className="flex-1 min-w-0"
+                              onClick={(e) => e.stopPropagation()}
                             >
                               <input
                                 ref={editInputRef}
                                 type="text"
                                 value={editingName}
-                                onChange={handleInputChange}
-                                onBlur={(e) => {
-                                  e.preventDefault();
-                                  e.stopPropagation();
-                                  setTimeout(() => handleFinishEditing(true), 100);
+                                onChange={(e) => {
+                                  const newValue = e.target.value;
+                                  cursorPositionRef.current = e.target.selectionStart ?? 0; // Use 0 as a default if null
+
+                                  setEditingName(newValue);
                                 }}
+                                onBlur={() => handleFinishEditing(true)}
                                 onKeyDown={handleKeyDown}
-                                onClick={(e) => e.stopPropagation()}
-                                onMouseDown={(e) => e.stopPropagation()}
                                 className={cn(
                                   "h-6 px-1 py-0 bg-neutral-900 rounded border-0",
                                   "focus:outline-none focus:ring-0 focus:ring-offset-0",
@@ -477,7 +536,7 @@ export function AppSidebar({
                                   variant="ghost"
                                   size="icon"
                                   className={cn(
-                                    "absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 opacity-0 group-hover/project:opacity-100 transition-opacity",
+                                    "absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 opacity-0 group-hover/project:opacity-100 transition-opacity duration-150 ease-in-out",
                                     "hover:bg-red-500/10 hover:text-red-400"
                                   )}
                                   onClick={(e) => e.stopPropagation()}
@@ -512,8 +571,8 @@ export function AppSidebar({
                         </div>
                       </div>
                     </SidebarMenuButton>
-                  </ProjectDroppable>
-                </SidebarMenuItem>
+                  </SidebarMenuItem>
+                </ProjectDroppable>
               ))}
             </SidebarMenu>
           </SidebarGroupContent>

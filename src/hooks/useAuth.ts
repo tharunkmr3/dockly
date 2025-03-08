@@ -12,24 +12,29 @@ export function useAuth() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let mounted = true;
+
     // Get the current session
     const getSession = async () => {
-      setLoading(true);
       try {
-        const { data, error } = await supabase.auth.getSession();
+        const { data: { session }, error } = await supabase.auth.getSession();
         
         if (error) {
           throw error;
         }
         
-        setSession(data.session);
-        setUser(data.session?.user ?? null);
+        if (mounted) {
+          setSession(session);
+          setUser(session?.user ?? null);
+        }
       } catch (error: unknown) {
         const authError = error as AuthError;
         setError(authError.message);
         console.error('Error getting session:', authError.message);
       } finally {
-        setLoading(false);
+        if (mounted) {
+          setLoading(false);
+        }
       }
     };
 
@@ -37,15 +42,18 @@ export function useAuth() {
 
     // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      (event: AuthChangeEvent, session: Session | null) => {
-        setSession(session);
-        setUser(session?.user ?? null);
-        setLoading(false);
+      async (event: AuthChangeEvent, currentSession: Session | null) => {
+        if (mounted) {
+          setSession(currentSession);
+          setUser(currentSession?.user ?? null);
+          setLoading(false);
+        }
       }
     );
 
-    // Cleanup subscription
+    // Cleanup subscription and mounted flag
     return () => {
+      mounted = false;
       subscription.unsubscribe();
     };
   }, []);
@@ -141,7 +149,19 @@ export function useAuth() {
     setError(null);
     
     try {
-      const { error } = await supabase.auth.signOut();
+      // Clear local state first
+      setUser(null);
+      setSession(null);
+
+      // Clear local storage
+      if (typeof window !== 'undefined') {
+        window.localStorage.removeItem('design-dock-auth-storage');
+      }
+
+      // Sign out from Supabase
+      const { error } = await supabase.auth.signOut({
+        scope: 'local'  // Only sign out locally
+      });
       
       if (error) {
         throw error;

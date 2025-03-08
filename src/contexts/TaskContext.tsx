@@ -1,10 +1,11 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, usePathname } from 'next/navigation';
 import { toast } from 'sonner';
 import { DatabaseService } from '@/lib/services/database';
 import { Database } from '@/types/database.types';
+import { useAuthContext } from '@/contexts/AuthContext';
 
 type TaskMetadata = {
   tags?: string[];
@@ -40,6 +41,7 @@ interface TaskContextType {
   shareProjectWithUser: (projectId: string, email: string) => Promise<ProjectShare>;
   getProjectShares: (projectId: string) => Promise<ProjectShare[]>;
   removeProjectShare: (shareId: string) => Promise<void>;
+  refreshProjects: () => Promise<void>;
 }
 
 const TaskContext = createContext<TaskContextType | undefined>(undefined);
@@ -53,10 +55,26 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [availableTags, setAvailableTags] = useState<string[]>([]);
+  const [projectsLoaded, setProjectsLoaded] = useState(false);
+  
+  // Create refs outside the callbacks
+  const isLoadingTasksRef = React.useRef(false);
+  const isLoadingProjectsRef = React.useRef(false);
   
   const searchParams = useSearchParams();
+  const pathname = usePathname();
+  const { session } = useAuthContext();
+
+  // Only load tasks when on the tasks page
+  const shouldLoadTasks = pathname === '/tasks';
 
   const loadAllTasks = useCallback(async () => {
+    if (!shouldLoadTasks) return;
+    
+    // Use the ref to prevent concurrent calls
+    if (isLoadingTasksRef.current) return;
+    
+    isLoadingTasksRef.current = true;
     setIsLoading(true);
     try {
       const tasks = await DatabaseService.getAllTasks();
@@ -88,18 +106,28 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       const allTags = new Set(tasksWithData.flatMap(t => t.tags || []));
       setAvailableTags(Array.from(allTags));
     } catch (error) {
-      setError(error as Error);
-      toast.error('Failed to load tasks');
+      const message = error instanceof Error ? error.message : 'An unexpected error occurred while loading tasks';
+      setError(error instanceof Error ? error : new Error(message));
+      toast.error('Failed to load tasks', {
+        description: message
+      });
+      console.error('Error loading tasks:', error);
     } finally {
+      isLoadingTasksRef.current = false;
       setIsLoading(false);
     }
-  }, []);
+  }, [shouldLoadTasks]);
 
   const loadProjects = useCallback(async () => {
+    // Skip if projects are already loaded or loading
+    if (projectsLoaded || isLoadingProjectsRef.current) return;
+    
+    isLoadingProjectsRef.current = true;
     setIsLoading(true);
     try {
       const projects = await DatabaseService.getProjects();
       setProjects(projects);
+      setProjectsLoaded(true);
       
       // Check URL for project selection
       const projectId = searchParams.get('project');
@@ -110,18 +138,42 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         setSelectedProjectId(projects[0].id);
       }
     } catch (error) {
-      setError(error as Error);
-      toast.error('Failed to load projects');
+      const message = error instanceof Error ? error.message : 'An unexpected error occurred while loading projects';
+      setError(error instanceof Error ? error : new Error(message));
+      toast.error('Failed to load projects', {
+        description: message
+      });
+      console.error('Error loading projects:', error);
     } finally {
+      isLoadingProjectsRef.current = false;
       setIsLoading(false);
     }
-  }, [searchParams, selectedProjectId]);
+  }, [searchParams, selectedProjectId, projectsLoaded]);
 
-  // Load projects and all tasks on mount
+  // Load projects only once when session is available
   useEffect(() => {
-    loadProjects();
-    loadAllTasks();
-  }, [loadProjects, loadAllTasks]);
+    if (session && !projectsLoaded) {
+      loadProjects();
+    } else if (!session) {
+      // Clear state and reset loaded flag when logged out
+      setProjects([]);
+      setTasks([]);
+      setSelectedProjectId(null);
+      setSelectedTaskId(null);
+      setProjectsLoaded(false);
+    }
+  }, [loadProjects, session, projectsLoaded]);
+
+  // Load tasks only when on tasks page
+  useEffect(() => {
+    if (session && shouldLoadTasks) {
+      loadAllTasks();
+    } else if (!shouldLoadTasks) {
+      // Clear only task-related state when not on tasks page
+      setTasks([]);
+      setSelectedTaskId(null);
+    }
+  }, [loadAllTasks, session, shouldLoadTasks]);
 
   // URL synchronization effect - only handle changes after initial load
   useEffect(() => {
@@ -156,11 +208,6 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     }
   }, [searchParams, tasks, selectedProjectId, selectedTaskId]);
 
-  // Refresh tasks when a task is added/updated/deleted
-  const refreshTasks = useCallback(() => {
-    loadAllTasks();
-  }, [loadAllTasks]);
-
   const addTag = useCallback((tag: string) => {
     setAvailableTags(prev => {
       if (!prev.includes(tag)) {
@@ -173,8 +220,8 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   async function addProject(title: string) {
     try {
       const project = await DatabaseService.createProject(title);
+      // Optimistically update local state
       setProjects(prev => [...prev, project]);
-      toast.success('Project created');
       return project;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to create project';
@@ -188,27 +235,33 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
 
   async function updateProject(project: Project) {
     try {
-      await DatabaseService.updateProject(project.id, project);
+      // Optimistically update local state
       setProjects(prev => prev.map(p => p.id === project.id ? project : p));
-      toast.success('Project updated');
+      
+      await DatabaseService.updateProject(project.id, project);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to update project';
       console.error('Error updating project:', error);
       toast.error('Failed to update project', {
         description: message
       });
+      // Revert optimistic update
+      const projects = await DatabaseService.getProjects();
+      setProjects(projects);
       throw error;
     }
   }
 
   async function deleteProject(id: string) {
     try {
-      await DatabaseService.deleteProject(id);
+      // Optimistically update local state
       setProjects(prev => prev.filter(p => p.id !== id));
       if (selectedProjectId === id) {
         const remainingProjects = projects.filter(p => p.id !== id);
         setSelectedProjectId(remainingProjects.length > 0 ? remainingProjects[0].id : null);
       }
+
+      await DatabaseService.deleteProject(id);
       toast.success('Project deleted');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to delete project';
@@ -216,6 +269,9 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       toast.error('Failed to delete project', {
         description: message
       });
+      // Revert optimistic update
+      const projects = await DatabaseService.getProjects();
+      setProjects(projects);
       throw error;
     }
   }
@@ -239,13 +295,21 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         newTitle = `${title} (${nextNumber})`;
       }
 
+      // Create task in database
       const task = await DatabaseService.createTask(projectId, newTitle);
-      await refreshTasks(); // Refresh all tasks after adding
+      
+      // Optimistically update local state
+      const newTask = {
+        ...task,
+        tags: [],
+        cursorPosition: undefined,
+        description: ''
+      };
+      setTasks(prev => [...prev, newTask]);
       
       // Automatically select the new task
       setSelectedTaskId(task.id);
       
-      toast.success('Task created');
       return task;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to create task';
@@ -253,6 +317,8 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       toast.error('Failed to create task', {
         description: message
       });
+      // Revert optimistic update on error by refreshing tasks
+      await loadAllTasks();
       throw error;
     }
   }
@@ -260,6 +326,17 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   async function updateTask(task: Task) {
     setIsSaving(true);
     try {
+      // Check if this is a tags-only update
+      const isTagsOnlyUpdate = Object.keys(task).length === 2 && 'id' in task && 'tags' in task;
+      
+      if (isTagsOnlyUpdate) {
+        // For tag updates, only update the database
+        await DatabaseService.updateTask(task.id, {
+          description: tasks.find(t => t.id === task.id)?.description || ''
+        });
+        return;
+      }
+
       // Extract metadata
       const { tags, cursorPosition, ...taskData } = task;
       
@@ -279,19 +356,28 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         ? description.replace(/<!--metadata:.*?-->/, metadataString)
         : `${metadataString}${description}`;
 
-      // Update task with new description
+      // Optimistically update local state for non-tag updates
+      setTasks(prevTasks => 
+        prevTasks.map(t => 
+          t.id === task.id 
+            ? { ...t, ...taskData, description: newDescription, tags, cursorPosition }
+            : t
+        )
+      );
+
+      // Update task in database
       await DatabaseService.updateTask(task.id, {
         ...taskData,
         description: newDescription
       });
-
-      await refreshTasks(); // Refresh all tasks after updating
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to update task';
       console.error('Error updating task:', error);
       toast.error('Failed to update task', {
         description: message
       });
+      // Revert optimistic update on error
+      await loadAllTasks();
       throw error;
     } finally {
       setIsSaving(false);
@@ -300,11 +386,14 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
 
   async function deleteTask(id: string) {
     try {
-      await DatabaseService.deleteTask(id);
-      await refreshTasks(); // Refresh all tasks after deleting
+      // Optimistically update local state
+      setTasks(prevTasks => prevTasks.filter(t => t.id !== id));
       if (selectedTaskId === id) {
         setSelectedTaskId(null);
       }
+
+      // Delete from database
+      await DatabaseService.deleteTask(id);
       toast.success('Task deleted');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to delete task';
@@ -312,6 +401,8 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       toast.error('Failed to delete task', {
         description: message
       });
+      // Revert optimistic update on error
+      await loadAllTasks();
       throw error;
     }
   }
@@ -333,8 +424,6 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       setProjects(prev => prev.map(p => 
         p.id === projectId ? { ...p, visibility } : p
       ));
-      
-      toast.success('Project visibility updated');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to update project visibility';
       console.error('Error updating project visibility:', error);
@@ -376,7 +465,6 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   async function removeProjectShare(shareId: string) {
     try {
       await DatabaseService.removeProjectShare(shareId);
-      toast.success('Share removed');
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to remove share';
       console.error('Error removing project share:', error);
@@ -386,6 +474,22 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       throw error;
     }
   }
+
+  // Function to manually refresh projects
+  const refreshProjects = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const projects = await DatabaseService.getProjects();
+      setProjects(projects);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to refresh projects';
+      toast.error('Failed to refresh projects', {
+        description: message
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   return (
     <TaskContext.Provider
@@ -411,6 +515,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         shareProjectWithUser,
         getProjectShares,
         removeProjectShare,
+        refreshProjects,
       }}
     >
       {children}

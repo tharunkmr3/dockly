@@ -1,11 +1,27 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Window, PhysicalSize } from '@tauri-apps/api/window';
+import { isTauri } from '@/lib/utils';
+import type { Window as TauriWindowType } from '@tauri-apps/api/window';
+
+// Dynamically import Tauri modules to prevent browser errors
+let TauriWindow: typeof import('@tauri-apps/api/window').Window;
+let PhysicalSize: typeof import('@tauri-apps/api/window').PhysicalSize;
+
+// Initialize Tauri modules safely
+async function initTauriModules() {
+  if (isTauri()) {
+    const windowModule = await import('@tauri-apps/api/window');
+    TauriWindow = windowModule.Window;
+    PhysicalSize = windowModule.PhysicalSize;
+    return true;
+  }
+  return false;
+}
 
 declare global {
   interface Window {
-    __TAURI__: {
+    __TAURI__?: {
       tauri: {
         invoke(cmd: string): Promise<void>;
       };
@@ -15,41 +31,59 @@ declare global {
 
 export function WindowControls() {
   const [isReady, setIsReady] = useState(false);
-  const [currentWindow, setCurrentWindow] = useState<Window | null>(null);
+  const [currentWindow, setCurrentWindow] = useState<TauriWindowType | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
-    const initTauri = async () => {
+    let mounted = true;
+
+    const init = async () => {
       try {
-        // Test if we're in a Tauri environment by trying to use the API
-        const window = Window.getCurrent();
+        // Check if we're in Tauri environment and initialize modules
+        const isTauriEnv = await initTauriModules();
+        if (!isTauriEnv || !mounted) return;
+
+        const window = TauriWindow.getCurrent();
         if (window) {
           setCurrentWindow(window);
           setIsReady(true);
           // Initialize fullscreen state
           const fullscreen = await window.isFullscreen();
           setIsFullscreen(fullscreen);
-          console.log('Tauri API is available');
 
           // Listen for fullscreen changes
           await window.listen('tauri://resize', async () => {
-            const fullscreen = await window.isFullscreen();
-            setIsFullscreen(fullscreen);
+            if (mounted) {
+              const fullscreen = await window.isFullscreen();
+              setIsFullscreen(fullscreen);
+            }
           });
-        } else {
-          console.error('Current window not found');
         }
       } catch (error) {
-        console.error('Failed to initialize Tauri API:', error);
+        console.error('Failed to initialize Tauri window controls:', error);
       }
     };
 
-    initTauri();
+    init();
+
+    return () => {
+      mounted = false;
+    };
   }, []);
+
+  // Don't render in browser environment
+  if (!isTauri()) {
+    return null;
+  }
+
+  // Don't render until Tauri is ready
+  if (!isReady) {
+    return null;
+  }
 
   const handleAction = async (action: 'close' | 'minimize' | 'toggleMaximize') => {
     if (!isReady || !currentWindow) {
-      console.error('Tauri API not initialized yet');
+      console.error('Tauri window controls not initialized');
       return;
     }
 
@@ -73,7 +107,6 @@ export function WindowControls() {
           await currentWindow.close();
           break;
       }
-      console.log('Successfully executed action:', action);
     } catch (error) {
       console.error(`Failed to execute window action ${action}:`, error);
       if (error instanceof Error) {
@@ -85,10 +118,6 @@ export function WindowControls() {
       }
     }
   };
-
-  if (!isReady) {
-    return null; // Don't render controls until Tauri is ready
-  }
 
   return (
     <div 

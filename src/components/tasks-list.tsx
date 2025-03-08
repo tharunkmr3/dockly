@@ -61,7 +61,13 @@ const formatTime = (date: Date) => {
 };
 
 const groupTasksByDate = (tasks: Task[]) => {
-  const groups = tasks.reduce((acc, task) => {
+  // First sort all tasks by created_at in descending order (newest first)
+  const sortedTasks = [...tasks].sort((a, b) => 
+    new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  );
+
+  // Then group them by date
+  const groups = sortedTasks.reduce((acc, task) => {
     const date = new Date(task.created_at);
     const dateString = formatDate(date);
     if (!acc[dateString]) {
@@ -70,13 +76,6 @@ const groupTasksByDate = (tasks: Task[]) => {
     acc[dateString].push(task);
     return acc;
   }, {} as Record<string, Task[]>);
-
-  // Sort tasks within each group by created_at
-  Object.keys(groups).forEach(key => {
-    groups[key].sort((a: Task, b: Task) => 
-      new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    );
-  });
 
   return groups;
 };
@@ -112,7 +111,8 @@ const getStatusText = (status: Task['status']) => {
 // Group tasks by pinned status and date
 const groupTasksByPinnedAndDate = (tasks: Task[]) => {
   // First split tasks into pinned and unpinned
-  const pinnedTasks = tasks.filter(task => task.is_pinned);
+  const pinnedTasks = tasks.filter(task => task.is_pinned)
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
   const unpinnedTasks = tasks.filter(task => !task.is_pinned);
 
   // Group unpinned tasks by date
@@ -200,7 +200,7 @@ const TaskItem = ({ task, isSelected, isChecked, onCheck, onClick }: {
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
             <div 
-              className="flex items-center gap-2 cursor-grab active:cursor-grabbing" 
+              className="flex items-center gap-2 cursor-grab active:cursor-grabbing w-[174px]" 
               {...attributes} 
               {...listeners}
             >

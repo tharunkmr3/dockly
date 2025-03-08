@@ -43,12 +43,26 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
-import { useRouter } from "next/navigation"
+import { useRouter, usePathname, useSearchParams } from "next/navigation"
 
 type Task = Database['public']['Tables']['tasks']['Row'] & {
   tags?: string[];
   cursorPosition?: number;
   status: "todo" | "in_progress" | "completed" | "blocked";
+};
+
+type EditorView = {
+  state: {
+    doc: {
+      textContent: string;
+    };
+    selection: {
+      from: number;
+    };
+  };
+  dom: {
+    innerHTML: string;
+  };
 };
 
 interface TaskProps {
@@ -123,13 +137,16 @@ const useDebounceUpdate = <T,>(callback: (value: T) => void, delay: number) => {
   return debouncedUpdate;
 };
 
-export function Task({ className, taskId, isSelected = false }: TaskProps) {
+export const Task = React.memo(({ className, taskId, isSelected = false }: TaskProps): React.ReactElement | null => {
   const { tasks, updateTask, addTag, deleteTask, availableTags } = useTask()
   const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
   const task = tasks.find(t => t.id === taskId)
-  const [title, setTitle] = React.useState("")
+  const [localTags, setLocalTags] = React.useState<string[]>(task?.tags || [])
+  const [title, setTitle] = React.useState(task?.title || "")
   const [isTitleFocused, setIsTitleFocused] = React.useState(false)
-  const [isNewTask, setIsNewTask] = React.useState(false)
+  const [isNewTask, setIsNewTask] = React.useState(task?.title === "Untitled Task")
   const [tagInput, setTagInput] = React.useState("")
   const [tagSuggestions, setTagSuggestions] = React.useState<string[]>([])
   const [selectedSuggestionIndex, setSelectedSuggestionIndex] = React.useState(-1)
@@ -138,15 +155,22 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const titleUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
   const editorUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
+  const tagUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
 
-  const SAVE_DELAY_TYPING = 2000; // 2s delay while typing
+  const SAVE_DELAY_TYPING = 500; // 0.5s delay while typing
+
+  // Update localTags when task changes
+  React.useEffect(() => {
+    if (task?.tags) {
+      setLocalTags(task.tags)
+    }
+  }, [task?.tags])
 
   const handleTitleUpdate = React.useCallback((newTitle: string) => {
     if (task) {
-      updateTask({
-        ...task,
-        title: newTitle
-      });
+      // Optimistically update the task title
+      task.title = newTitle;
+      updateTask({ ...task, title: newTitle });
     }
   }, [task, updateTask]);
 
@@ -154,6 +178,8 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
     if (task) {
       const currentContent = editor.getHTML();
       if (currentContent !== task.description?.replace(/<!--metadata:.*?-->/, '')) {
+        // Optimistically update the task description
+        task.description = currentContent;
         updateTask({
           ...task,
           description: currentContent,
@@ -163,16 +189,36 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
     }
   }, [task, updateTask]);
 
+  const handleTagUpdate = React.useCallback((newTags: string[]) => {
+    if (task) {
+      // Clear any pending updates
+      if (tagUpdateTimeoutRef.current) {
+        clearTimeout(tagUpdateTimeoutRef.current)
+      }
+      
+      // Schedule the update
+      tagUpdateTimeoutRef.current = setTimeout(() => {
+        const updatedTask = {
+          id: task.id,
+          tags: newTags
+        }
+        updateTask(updatedTask as Task)
+      }, SAVE_DELAY_TYPING)
+    }
+  }, [task, updateTask])
+
   const debouncedTitleUpdate = useDebounceUpdate<string>(handleTitleUpdate, SAVE_DELAY_TYPING);
   const debouncedEditorUpdate = useDebounceUpdate<Editor>(handleEditorUpdate, SAVE_DELAY_TYPING);
 
   const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    console.log('[Task] Title changed:', { taskId, newValue: e.target.value });
     const newTitle = e.target.value;
     setTitle(newTitle);
     debouncedTitleUpdate(newTitle);
   };
 
   const handleTitleBlur = () => {
+    console.log('[Task] Title blur:', { taskId, currentTitle: title });
     setIsTitleFocused(false)
     // Clear any pending timeout
     if (titleUpdateTimeoutRef.current) {
@@ -209,20 +255,24 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
     if (tagsToAdd.length > 0 && task) {
       tagsToAdd.forEach(tag => {
         addTag(tag)
-        const currentTags = task.tags || [];
-        if (!currentTags.includes(tag)) {
-          updateTask({
-            ...task,
-            tags: [...currentTags, tag]
-          })
-        }
       })
+      
+      // Update local state immediately
+      const newTags = [...new Set([...localTags, ...tagsToAdd])]
+      setLocalTags(newTags)
+      
+      // Schedule the update
+      handleTagUpdate(newTags)
+      
       setTagInput("")
       setTagSuggestions([])
       setSelectedSuggestionIndex(-1)
+      
       // Focus the tag input after adding tags
       requestAnimationFrame(() => {
-        tagInputRef.current?.focus()
+        if (tagInputRef.current) {
+          tagInputRef.current.focus()
+        }
       })
     }
   }
@@ -239,10 +289,9 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
 
     // Show suggestions only if there's input and it doesn't end with a comma
     if (value.trim() && !value.endsWith(',') && task) {
-      const currentTags = task.tags || [];
       const suggestions = availableTags.filter(tag => 
         tag.toLowerCase().includes(value.toLowerCase()) && 
-        !currentTags.includes(tag)
+        !localTags.includes(tag)
       )
       setTagSuggestions(suggestions)
       setSelectedSuggestionIndex(-1)
@@ -269,47 +318,55 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setSelectedSuggestionIndex(prev => prev > -1 ? prev - 1 : -1)
+    } else if (e.key === 'Backspace' && tagInput === '' && localTags.length > 0) {
+      e.preventDefault()
+      // Remove the last tag
+      const lastTag = localTags[localTags.length - 1]
+      handleTagRemove(lastTag)
     }
   }
 
   const handleTagRemove = (tagToRemove: string) => {
     if (task) {
-      const currentTags = task.tags || [];
-      updateTask({
-        ...task,
-        tags: currentTags.filter(tag => tag !== tagToRemove)
+      // Update local state immediately
+      const newTags = localTags.filter(tag => tag !== tagToRemove)
+      setLocalTags(newTags)
+      
+      // Schedule the update
+      handleTagUpdate(newTags)
+      
+      // Focus the tag input after removing a tag
+      requestAnimationFrame(() => {
+        if (tagInputRef.current) {
+          tagInputRef.current.focus()
+        }
       })
     }
   }
 
-  const editor = useEditor({
+  // Memoize the editor instance to prevent unnecessary re-renders
+  const editorConfig = React.useMemo(() => ({
     extensions: [
       StarterKit.configure({
-        heading: false, // disable to use custom heading
-        bulletList: false, // disable to use custom bulletList
-        orderedList: false, // disable to use custom orderedList
-        bold: false, // disable to use custom bold
-        italic: false, // disable to use custom italic
-        strike: false, // disable to use custom strike
-        code: false, // disable to use custom code
+        heading: false,
+        bulletList: false,
+        orderedList: false,
+        bold: false,
+        italic: false,
+        strike: false,
+        code: false,
       }),
-      Heading.configure({
-        levels: [1, 2, 3],
-      }),
+      Heading.configure({ levels: [1, 2, 3] }),
       BulletList,
       OrderedList,
       TaskList,
-      TaskItem.configure({
-        nested: true,
-      }),
+      TaskItem.configure({ nested: true }),
       Bold,
       Italic,
       Strike,
       Code,
       Highlight,
-      Link.configure({
-        openOnClick: false,
-      }),
+      Link.configure({ openOnClick: false }),
       Image.configure({
         HTMLAttributes: {
           class: 'rounded-lg max-w-full h-auto my-4',
@@ -326,45 +383,44 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
         class: 'prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[200px] text-sm prose-img:max-w-full prose-img:h-auto prose-img:my-4 prose-img:rounded-lg',
       },
       handleDOMEvents: {
-        blur: (view) => {
-          // Save content when editor loses focus
+        blur: (view: EditorView) => {
           if (task) {
-            const currentContent = view.state.doc.textContent ? view.dom.innerHTML : ''
+            const currentContent = view.state.doc.textContent ? view.dom.innerHTML : '';
             if (currentContent !== task.description?.replace(/<!--metadata:.*?-->/, '')) {
               updateTask({
                 ...task,
                 description: currentContent,
                 cursorPosition: view.state.selection.from
-              })
+              });
             }
           }
-          return false
+          return false;
         },
-        focus: () => {
-          return false
-        }
+        focus: () => false
       }
     },
-    onUpdate: ({ editor }) => {
+    onUpdate: ({ editor }: { editor: Editor }) => {
       debouncedEditorUpdate(editor);
     },
     autofocus: false,
     editable: true,
-    onCreate: ({ editor }) => {
+    onCreate: ({ editor }: { editor: Editor }) => {
       if (task?.cursorPosition) {
-        editor.commands.setTextSelection(task.cursorPosition)
+        editor.commands.setTextSelection(task.cursorPosition);
       }
     },
-    onSelectionUpdate: ({ editor }) => {
+    onSelectionUpdate: ({ editor }: { editor: Editor }) => {
       if (task && editor.state.selection) {
-        const cursorPosition = editor.state.selection.from
+        const cursorPosition = editor.state.selection.from;
         if (task.cursorPosition !== cursorPosition) {
-          task.cursorPosition = cursorPosition
+          task.cursorPosition = cursorPosition;
         }
       }
     },
     immediatelyRender: true
-  }, [taskId, task, updateTask])
+  }), [task, updateTask, debouncedEditorUpdate]);
+
+  const editor = useEditor(editorConfig);
 
   const addImage = React.useCallback(() => {
     fileInputRef.current?.click()
@@ -495,6 +551,47 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
     }, 10);
   };
 
+  // Track route changes using pathname and searchParams
+  React.useEffect(() => {
+    console.log('[Task] Route changed:', { 
+      taskId,
+      pathname,
+      project: searchParams.get('project'),
+      task: searchParams.get('task')
+    });
+  }, [pathname, searchParams, taskId]);
+
+  // Add effect to track task selection changes
+  React.useEffect(() => {
+    console.log('[Task] Selection state changed:', { taskId, isSelected });
+  }, [taskId, isSelected]);
+
+  const handleTaskClick = async (e: React.MouseEvent) => {
+    // Only handle click if it's directly on the task container
+    const target = e.target as HTMLElement;
+    const isButton = target.closest('button');
+    const isInput = target.closest('input');
+    const isEditor = target.closest('.ProseMirror');
+    
+    // Don't trigger selection if clicking on interactive elements
+    if (isButton || isInput || isEditor || isSelected) {
+      return;
+    }
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (task?.project_id) {
+      try {
+        await router.replace(`/tasks?project=${task.project_id}&task=${taskId}`, {
+          scroll: false
+        });
+      } catch (error) {
+        console.error('[Task] Navigation error:', error);
+      }
+    }
+  };
+
   if (!task) {
     return null
   }
@@ -507,16 +604,7 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
         className
       )}
       data-task-id={taskId}
-      onClick={(e) => {
-        if (task && 
-            !(e.target instanceof HTMLInputElement) && 
-            !(e.target instanceof HTMLButtonElement) &&
-            !(e.target instanceof SVGElement) &&
-            !(e.target instanceof HTMLElement && e.target.closest('.ProseMirror')) &&
-            !(e.target instanceof HTMLElement && e.target.closest('[data-tag-container]'))) {
-          router.push(`/?project=${task.project_id}&task=${taskId}`);
-        }
-      }}
+      onClick={handleTaskClick}
     >
       <input
         type="file"
@@ -595,7 +683,9 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
                     // After deleting, navigate to the project without the task
                     const task = tasks.find(t => t.id === taskId);
                     if (task) {
-                      router.push(`/?project=${task.project_id}`);
+                      router.replace(`/tasks?project=${task.project_id}`, {
+                        scroll: false
+                      });
                     }
                   }}
                   className="bg-red-500 hover:bg-red-600"
@@ -608,9 +698,9 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
         </div>
       </div>
 
-      {((task?.tags?.length ?? 0) > 0 || isSelected) && (
+      {((localTags.length ?? 0) > 0 || isSelected) && (
         <div className="flex flex-wrap gap-1 items-center">
-          {task?.tags?.map((tag, index) => (
+          {localTags.map((tag, index) => (
             <Badge 
               key={`${taskId}-${tag}-${index}`} 
               variant="secondary" 
@@ -779,4 +869,6 @@ export function Task({ className, taskId, isSelected = false }: TaskProps) {
       </div>
     </div>
   )
-} 
+})
+
+Task.displayName = "Task"; 

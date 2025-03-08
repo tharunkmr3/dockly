@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Search, Share2, Loader2 } from 'lucide-react';
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -34,11 +34,28 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
     const [searchQuery, setSearchQuery] = React.useState("");
     const searchResultsRef = React.useRef<HTMLDivElement>(null);
     const router = useRouter();
+    const pathname = usePathname();
     const isTauriApp = isTauri();
   
     const currentProject = projects.find(p => p.id === selectedProjectId);
     const currentTask = selectedTaskId && selectedProjectId ? 
       tasks.find(t => t.id === selectedTaskId && t.project_id === selectedProjectId) : null;
+
+    // Get the current page name for non-task pages
+    const getCurrentPageName = () => {
+      if (pathname === '/tasks') return null;
+      switch (pathname) {
+        case '/account':
+          return 'Account Settings';
+        case '/settings':
+          return 'Settings';
+        default:
+          const pageName = pathname.split('/').pop();
+          return pageName ? pageName.charAt(0).toUpperCase() + pageName.slice(1) : '';
+      }
+    };
+
+    const currentPageName = getCurrentPageName();
 
     // Group tasks by project for search results
     const searchResults = React.useMemo(() => {
@@ -131,7 +148,7 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                 <BreadcrumbList>
                   <BreadcrumbItem className="pointer-events-auto">
                     <BreadcrumbLink 
-                      href="/"
+                      href="/tasks"
                       onClick={handleHomeClick}
                       className="text-muted-foreground hover:text-foreground"
                     >
@@ -139,35 +156,46 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                     </BreadcrumbLink>
                   </BreadcrumbItem>
                   <BreadcrumbSeparator />
-                  <BreadcrumbItem>
-                    {selectedProjectId && (
+                  {currentPageName ? (
+                    <BreadcrumbItem>
                       <BreadcrumbLink 
-                        asChild
-                        className="font-medium"
+                        href={pathname}
+                        className="font-medium truncate max-w-[100px]"
                       >
-                        <Link href={`/?project=${selectedProjectId}`}>
-                          {currentProject?.title || 'Default Project'}
-                        </Link>
+                        {currentPageName}
                       </BreadcrumbLink>
-                    )}
-                    {!selectedProjectId && (
-                      <BreadcrumbLink 
-                        href="#"
-                        className="font-medium"
-                      >
-                        Default Project
-                      </BreadcrumbLink>
-                    )}
-                  </BreadcrumbItem>
-                  {currentTask && (
+                    </BreadcrumbItem>
+                  ) : (
+                    <BreadcrumbItem>
+                      {selectedProjectId && (
+                        <BreadcrumbLink 
+                          asChild
+                          className="font-medium truncate max-w-[100px]"
+                        >
+                          <Link href={`/tasks?project=${selectedProjectId}`}>
+                            {currentProject?.title || 'Default Project'}
+                          </Link>
+                        </BreadcrumbLink>
+                      )}
+                      {!selectedProjectId && (
+                        <BreadcrumbLink 
+                          href="#"
+                          className="font-medium truncate max-w-[150px]"
+                        >
+                          Default Project
+                        </BreadcrumbLink>
+                      )}
+                    </BreadcrumbItem>
+                  )}
+                  {currentTask && !currentPageName && (
                     <>
                       <BreadcrumbSeparator />
                       <BreadcrumbItem>
                         <BreadcrumbLink 
                           asChild
-                          className="font-medium"
+                          className="font-medium truncate max-w-[150px]"
                         >
-                          <Link href={`/?project=${selectedProjectId}&task=${selectedTaskId}`}>
+                          <Link href={`/tasks?project=${selectedProjectId}&task=${selectedTaskId}`}>
                             {currentTask.title}
                           </Link>
                         </BreadcrumbLink>
