@@ -196,6 +196,10 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         async (payload: RealtimePostgresChangesPayload<Task>) => {
           if (payload.eventType === 'INSERT') {
             setTasks(prev => {
+              // Check if task already exists to prevent duplicates
+              if (prev.some(t => t.id === payload.new.id)) {
+                return prev;
+              }
               const newTask = {
                 ...payload.new,
                 tags: [],
@@ -395,17 +399,23 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         newTitle = `${title} (${nextNumber})`;
       }
 
-      // Create task in database
+      // Create task in database first
       const task = await DatabaseService.createTask(projectId, newTitle);
       
       // Optimistically update local state
-      const newTask = {
-        ...task,
-        tags: [],
-        cursorPosition: undefined,
-        description: ''
-      };
-      setTasks(prev => [...prev, newTask]);
+      setTasks(prev => {
+        // Check if task already exists (in case real-time update was faster)
+        if (prev.some(t => t.id === task.id)) {
+          return prev;
+        }
+        const newTask = {
+          ...task,
+          tags: [],
+          cursorPosition: undefined,
+          description: ''
+        };
+        return [...prev, newTask];
+      });
       
       // Automatically select the new task
       setSelectedTaskId(task.id);

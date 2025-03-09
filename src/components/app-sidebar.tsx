@@ -13,7 +13,8 @@ import {
   Plus,
   Trash2,
   Settings2,
-  RotateCw
+  RotateCw,
+  ChevronDown
 } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
@@ -205,6 +206,7 @@ export function AppSidebar({
   const [editingProjectId, setEditingProjectId] = React.useState<string | null>(null);
   const [editingName, setEditingName] = React.useState("");
   const [searchQuery, setSearchQuery] = React.useState("");
+  const [isProjectsExpanded, setIsProjectsExpanded] = React.useState(true);
   const editInputRef = React.useRef<HTMLInputElement>(null);
   const router = useRouter();
   const pathname = usePathname();
@@ -402,15 +404,23 @@ export function AppSidebar({
       </SidebarHeader>
       <SidebarContent className="flex-1 overflow-y-auto">
         <SidebarGroup>
-          <div className="flex items-center justify-between mb-1 pr-2">
-            <div className="flex items-center gap-2">
+          <div className="flex items-center justify-between mb-1 pl-3 pr-2">
+            <div 
+              className="flex items-center cursor-pointer" 
+              onClick={() => setIsProjectsExpanded(!isProjectsExpanded)}
+            >
+              <ChevronDown 
+                className={cn(
+                  "h-4 w-4 transition-transform duration-200",
+                  isProjectsExpanded ? "transform rotate-0" : "transform -rotate-90"
+                )} 
+              />
               <SidebarGroupLabel className={cn(
                 "transition-opacity duration-200 py-0",
                 shouldHide && "opacity-0"
               )}>
                 Projects {filteredProjects.length !== projects.length && `(${filteredProjects.length})`}
               </SidebarGroupLabel>
-              
             </div>
             <div className="flex items-center">
             <Button
@@ -441,7 +451,10 @@ export function AppSidebar({
             </Button>
             </div>
           </div>
-          <SidebarGroupContent>
+          <SidebarGroupContent className={cn(
+            "transition-all duration-200",
+            !isProjectsExpanded && "h-0 overflow-hidden"
+          )}>
             <SidebarMenu>
               {filteredProjects.map((project) => (
                 <ProjectDroppable key={project.id} project={project}>
@@ -466,7 +479,7 @@ export function AppSidebar({
                               selectProject(project.id);
                               
                               // Then update URL without triggering a navigation
-                              await router.replace(`/tasks?project=${project.id}`, {
+                              router.replace(`/tasks?project=${project.id}`, {
                                 scroll: false
                               });
                               
@@ -480,7 +493,7 @@ export function AppSidebar({
                           className={cn(
                             "flex items-center gap-2 w-full relative",
                             "transition-all duration-150 ease-in-out",
-                            "hover:bg-neutral-800/50 rounded-lg px-2 py-1.5",
+                            "hover:bg-neutral-800/50 rounded-lg px-1 py-1.5",
                             project.id === selectedProjectId ? "bg-neutral-800 text-foreground" : "text-muted-foreground",
                             "group/project cursor-pointer"
                           )}

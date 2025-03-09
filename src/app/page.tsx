@@ -1,24 +1,28 @@
-import { redirect } from 'next/navigation';
+'use client';
 
-export default async function Home({
-  searchParams,
-}: {
-  searchParams: { [key: string]: string | string[] | undefined }
-}) {
-  const query = new URLSearchParams();
-  
-  // Safely handle searchParams
-  const resolvedSearchParams = await searchParams;
-  const projectParam = resolvedSearchParams?.project;
-  const taskParam = resolvedSearchParams?.task;
-  
-  if (projectParam) {
-    query.set('project', String(projectParam));
-  }
-  if (taskParam) {
-    query.set('task', String(taskParam));
-  }
+import { useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 
-  const queryString = query.toString();
-  redirect(`/tasks${queryString ? `?${queryString}` : ''}`);
+export default function Home() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  
+  useEffect(() => {
+    const query = new URLSearchParams();
+    
+    const projectParam = searchParams.get('project');
+    const taskParam = searchParams.get('task');
+    
+    if (projectParam) {
+      query.set('project', projectParam);
+    }
+    if (taskParam) {
+      query.set('task', taskParam);
+    }
+
+    const queryString = query.toString();
+    router.replace(`/tasks${queryString ? `?${queryString}` : ''}`);
+  }, [router, searchParams]);
+
+  return null; // or you could return a loading spinner here
 }

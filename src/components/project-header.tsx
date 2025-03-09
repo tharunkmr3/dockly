@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from "react";
-import { Search, Share2, Loader2 } from 'lucide-react';
+import { Search, Share2, Loader2, Trash2 } from 'lucide-react';
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import {
@@ -23,6 +23,17 @@ import { cn, isTauri } from "@/lib/utils";
 import { useSidebar } from "@/components/ui/sidebar";
 import { useTask } from "@/contexts/TaskContext";
 import { ShareDialog } from "@/components/share-dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 
 interface ProjectHeaderProps {
   className?: string;
@@ -30,7 +41,7 @@ interface ProjectHeaderProps {
 
 export function ProjectHeader({ className }: ProjectHeaderProps) {
     const { state } = useSidebar();
-    const { projects, tasks, selectedProjectId, selectedTaskId, isSaving } = useTask();
+    const { projects, tasks, selectedProjectId, selectedTaskId, isSaving, deleteTask } = useTask();
     const [searchQuery, setSearchQuery] = React.useState("");
     const [showSaving, setShowSaving] = React.useState(false);
     const searchResultsRef = React.useRef<HTMLDivElement>(null);
@@ -237,7 +248,7 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                   <span>Saving</span>
                 </div>
               )}
-              <div className="relative max-w-sm w-72">
+              <div className="relative max-w-sm w-60">
                 <Search className="absolute left-2 top-1/2 h-3 w-4 -translate-y-1/2 text-muted-foreground rounded-lg" />
                 <Input
                   type="search"
@@ -258,7 +269,7 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                         </div>
                         {tasks.map((task) => (
                           <div
-                            key={task.id}
+                            key={`search-${projectId}-${task.id}`}
                             onClick={(e) => handleTaskSelect(e, projectId, task.id)}
                             className="flex items-center gap-2 px-2 py-1.5 hover:bg-neutral-800 cursor-pointer"
                           >
@@ -283,10 +294,49 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                   </div>
                 )}
               </div>
+              {selectedTaskId && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-8 px-3 text-red-500 hover:text-red-400 hover:bg-red-500/10"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Delete Task</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Are you sure you want to delete this task? This action cannot be undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction 
+                        onClick={async () => {
+                          if (selectedTaskId) {
+                            await deleteTask(selectedTaskId);
+                            // After deleting, navigate to the project without the task
+                            if (selectedProjectId) {
+                              router.replace(`/tasks?project=${selectedProjectId}`, {
+                                scroll: false
+                              });
+                            }
+                          }
+                        }}
+                        className="bg-red-500 hover:bg-red-600"
+                      >
+                        Delete
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
               <ShareDialog projectId={selectedProjectId} taskId={selectedTaskId}>
                 <Button variant="outline" className="shrink-0 h-8">
-                  <Share2 className="h-4" /> 
-                  <span>Share</span>
+                  <Share2 className="h-4" />
                 </Button>
               </ShareDialog>
             </div>

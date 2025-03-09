@@ -1,0 +1,9 @@
+---
+description: Do not change existing styling or functionality
+globs: 
+alwaysApply: false
+---
+
+# Your rule content
+
+- Do not change existing styling or functionality

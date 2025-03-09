@@ -17,7 +17,7 @@ import Link from '@tiptap/extension-link'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import { Bold as BoldIcon, Italic as ItalicIcon, Strikethrough, Code as CodeIcon, 
-         List, ListOrdered, CheckSquare, Heading1, Heading2, Heading3, Link as LinkIcon, Highlighter, X, Trash2, ImageIcon } from "lucide-react"
+         List, ListOrdered, CheckSquare, Heading1, Heading2, Heading3, Link as LinkIcon, Highlighter, X, ImageIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Separator } from "@/components/ui/separator"
 import { Toggle } from "@/components/ui/toggle"
@@ -32,17 +32,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog"
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
 
 type Task = Database['public']['Tables']['tasks']['Row'] & {
@@ -138,7 +127,7 @@ const useDebounceUpdate = <T,>(callback: (value: T) => void, delay: number) => {
 };
 
 export const Task = React.memo(({ className, taskId, isSelected = false }: TaskProps): React.ReactElement | null => {
-  const { tasks, updateTask, addTag, deleteTask, availableTags } = useTask()
+  const { tasks, updateTask, addTag, availableTags } = useTask()
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -156,6 +145,7 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
   const titleUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
   const editorUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
   const tagUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
+  const [isTagInputFocused, setIsTagInputFocused] = React.useState(false)
 
   const SAVE_DELAY_TYPING = 500; // 0.5s delay while typing
 
@@ -196,14 +186,12 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
         clearTimeout(tagUpdateTimeoutRef.current)
       }
       
-      // Schedule the update
-      tagUpdateTimeoutRef.current = setTimeout(() => {
-        const updatedTask = {
-          id: task.id,
-          tags: newTags
-        }
-        updateTask(updatedTask as Task)
-      }, SAVE_DELAY_TYPING)
+      // Update immediately without delay since tags are discrete actions
+      const updatedTask = {
+        ...task,  // Preserve other task properties
+        tags: newTags
+      }
+      updateTask(updatedTask)
     }
   }, [task, updateTask])
 
@@ -377,7 +365,7 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
         emptyEditorClass: 'text-sm text-muted-foreground',
       }),
     ],
-    content: task?.description?.replace(/<!--metadata:.*?-->/, '') || '',
+    content: '',
     editorProps: {
       attributes: {
         class: 'prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[200px] text-sm prose-img:max-w-full prose-img:h-auto prose-img:my-4 prose-img:rounded-lg',
@@ -405,6 +393,10 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
     autofocus: false,
     editable: true,
     onCreate: ({ editor }: { editor: Editor }) => {
+      if (task?.description) {
+        const cleanContent = task.description.replace(/<!--metadata:.*?-->/, '');
+        editor.commands.setContent(cleanContent, false);
+      }
       if (task?.cursorPosition) {
         editor.commands.setTextSelection(task.cursorPosition);
       }
@@ -421,6 +413,18 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
   }), [task, updateTask, debouncedEditorUpdate]);
 
   const editor = useEditor(editorConfig);
+
+  // Update editor content when task changes
+  React.useEffect(() => {
+    if (editor && task?.description) {
+      const cleanContent = task.description.replace(/<!--metadata:.*?-->/, '');
+      if (editor.getHTML() !== cleanContent) {
+        editor.commands.setContent(cleanContent, false);
+      }
+    } else if (editor) {
+      editor.commands.setContent('');
+    }
+  }, [editor, task?.id, task?.description]);
 
   const addImage = React.useCallback(() => {
     fileInputRef.current?.click()
@@ -522,23 +526,16 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
     }
   }, [isNewTask, isSelected, editor]);
 
-  // Effect for updating editor content only when switching tasks
-  React.useEffect(() => {
-    if (editor && task?.description && !editor.isFocused) {
-      editor.commands.setContent(task.description, false)
-    }
-  }, [editor, task?.id, task?.description])
-
   // Effect for focusing description editor when task is selected
   React.useEffect(() => {
-    if (!isNewTask && isSelected && task && !isTitleFocused && editor) {
+    if (!isNewTask && isSelected && task && !isTitleFocused && !isTagInputFocused && editor) {
       const timeoutId = setTimeout(() => {
         editor.commands.focus()
       }, 0)
       
       return () => clearTimeout(timeoutId)
     }
-  }, [isSelected, task, isTitleFocused, isNewTask, editor])
+  }, [isSelected, task, isTitleFocused, isTagInputFocused, isNewTask, editor])
 
   const handleTitleFocus = () => {
     setIsTitleFocused(true);
@@ -592,6 +589,15 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
     }
   };
 
+  // Add cleanup effect for tag update timeout
+  React.useEffect(() => {
+    return () => {
+      if (tagUpdateTimeoutRef.current) {
+        clearTimeout(tagUpdateTimeoutRef.current)
+      }
+    }
+  }, [])
+
   if (!task) {
     return null
   }
@@ -600,7 +606,7 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
     <div 
       className={cn(
         "flex flex-col gap-2 p-4 pb-6 select-none",
-        isSelected && "p-4 my-2",
+        isSelected && "p-4",
         className
       )}
       data-task-id={taskId}
@@ -624,7 +630,7 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
           onClick={(e) => e.stopPropagation()}
           type="text"
           className={cn(
-            "text-md font-semibold bg-transparent border-0 p-0 focus-visible:ring-0 focus-visible:ring-offset-0 h-auto focus:ring-0 placeholder:text-muted-foreground/50 flex-1 select-text",
+            "text-xl font-semibold bg-transparent border-0 p-0 focus-visible:ring-0 focus-visible:ring-offset-0 h-auto focus:ring-0 placeholder:text-muted-foreground/50 flex-1 select-text",
             !title && "text-muted-foreground/50",
             isTitleFocused && ""
           )}
@@ -656,45 +662,6 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 px-3 text-red-500 hover:text-red-400 hover:bg-red-500/10"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent onClick={(e) => e.stopPropagation()}>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete Task</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Are you sure you want to delete this task? This action cannot be undone.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel onClick={(e) => e.stopPropagation()}>Cancel</AlertDialogCancel>
-                <AlertDialogAction 
-                  onClick={async (e) => {
-                    e.stopPropagation();
-                    await deleteTask(taskId);
-                    // After deleting, navigate to the project without the task
-                    const task = tasks.find(t => t.id === taskId);
-                    if (task) {
-                      router.replace(`/tasks?project=${task.project_id}`, {
-                        scroll: false
-                      });
-                    }
-                  }}
-                  className="bg-red-500 hover:bg-red-600"
-                >
-                  Delete
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
         </div>
       </div>
 
@@ -732,6 +699,8 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
                 value={tagInput}
                 onChange={handleTagInputChange}
                 onKeyDown={handleTagKeyDown}
+                onFocus={() => setIsTagInputFocused(true)}
+                onBlur={() => setIsTagInputFocused(false)}
                 placeholder="Add tag..."
                 className="h-8 w-full text-sm ring-0 ring-offset-0 focus-visible:ring-0 focus-visible:ring-offset-0 bg-transparent border-0 p-0"
               />

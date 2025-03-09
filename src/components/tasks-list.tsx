@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Circle, ChevronLeft, Check, Plus, MoreHorizontal, Pin } from "lucide-react"
+import { Circle, ChevronLeft, Check, Plus, MoreHorizontal, Pin, Trash2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import {
   Tooltip,
@@ -15,8 +15,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
   DropdownMenuSeparator,
-  DropdownMenuGroup,
   DropdownMenuLabel,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
 } from "@/components/ui/dropdown-menu"
 import { useTask } from "@/contexts/TaskContext"
 import { Database } from "@/types/database.types"
@@ -60,26 +62,6 @@ const formatTime = (date: Date) => {
   });
 };
 
-const groupTasksByDate = (tasks: Task[]) => {
-  // First sort all tasks by created_at in descending order (newest first)
-  const sortedTasks = [...tasks].sort((a, b) => 
-    new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-  );
-
-  // Then group them by date
-  const groups = sortedTasks.reduce((acc, task) => {
-    const date = new Date(task.created_at);
-    const dateString = formatDate(date);
-    if (!acc[dateString]) {
-      acc[dateString] = [];
-    }
-    acc[dateString].push(task);
-    return acc;
-  }, {} as Record<string, Task[]>);
-
-  return groups;
-};
-
 const getStatusColor = (status: Task['status']) => {
   switch (status) {
     case "completed":
@@ -110,13 +92,25 @@ const getStatusText = (status: Task['status']) => {
 
 // Group tasks by pinned status and date
 const groupTasksByPinnedAndDate = (tasks: Task[]) => {
-  // First split tasks into pinned and unpinned
-  const pinnedTasks = tasks.filter(task => task.is_pinned)
-    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-  const unpinnedTasks = tasks.filter(task => !task.is_pinned);
+  // First sort all tasks by creation date (newest first)
+  const sortedTasks = [...tasks].sort((a, b) => 
+    new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  );
+
+  // Split into pinned and unpinned, ensuring each task only appears in one section
+  const pinnedTasks = sortedTasks.filter(task => task.is_pinned);
+  const unpinnedTasks = sortedTasks.filter(task => !task.is_pinned);
 
   // Group unpinned tasks by date
-  const unpinnedGroups = groupTasksByDate(unpinnedTasks);
+  const unpinnedGroups = unpinnedTasks.reduce((acc, task) => {
+    const date = new Date(task.created_at);
+    const dateString = formatDate(date);
+    if (!acc[dateString]) {
+      acc[dateString] = [];
+    }
+    acc[dateString].push(task);
+    return acc;
+  }, {} as Record<string, Task[]>);
 
   return {
     pinnedTasks,
@@ -128,10 +122,11 @@ interface TasksListProps {
   className?: string
 }
 
-const TaskItem = ({ task, isSelected, isChecked, onCheck, onClick }: {
+const TaskItem = ({ task, isSelected, isChecked, isFocused, onCheck, onClick }: {
   task: Task;
   isSelected: boolean;
   isChecked: boolean;
+  isFocused: boolean;
   onCheck: (e: React.MouseEvent) => void;
   onClick: (e: React.MouseEvent) => void;
 }) => {
@@ -147,6 +142,17 @@ const TaskItem = ({ task, isSelected, isChecked, onCheck, onClick }: {
     transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
     opacity: isDragging ? 0.3 : undefined,
   } : undefined;
+
+  // Scroll into view when focused
+  const itemRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (isFocused && itemRef.current) {
+      itemRef.current.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest'
+      });
+    }
+  }, [isFocused]);
 
   const handleClick = (e: React.MouseEvent) => {
     // Stop event from bubbling up and prevent default behavior
@@ -166,7 +172,13 @@ const TaskItem = ({ task, isSelected, isChecked, onCheck, onClick }: {
 
   return (
     <div
-      ref={setNodeRef}
+      ref={(node) => {
+        setNodeRef(node);
+        if (itemRef) {
+          // @ts-expect-error - Ref type mismatch is expected here due to dual ref usage
+          itemRef.current = node;
+        }
+      }}
       style={style}
       data-task-id={task.id}
       data-task-container
@@ -216,7 +228,7 @@ const TaskItem = ({ task, isSelected, isChecked, onCheck, onClick }: {
               {formatTime(new Date(task.created_at))}
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 h-5">
             <div className="flex-1 min-w-0">
               {task.description ? (
                 <div className="text-xs text-muted-foreground opacity-70 line-clamp-1">
@@ -230,7 +242,7 @@ const TaskItem = ({ task, isSelected, isChecked, onCheck, onClick }: {
             </div>
             <Tooltip>
               <TooltipTrigger>
-                <span className={cn("h-2 w-2 rounded-full inline-block", getStatusColor(task.status))} />
+                <span className={cn("h-2 w-2 rounded-full inline-block -mt-[10px]", getStatusColor(task.status))} />
               </TooltipTrigger>
               <TooltipContent 
                 side="right" 
@@ -253,11 +265,17 @@ export function TasksList({ className }: TasksListProps) {
     selectedTaskId, 
     selectedProjectId,
     updateTask,
-    addTask 
+    addTask,
+    deleteTask,
+    selectTask
   } = useTask()
   const [isCollapsed, setIsCollapsed] = React.useState(false)
   const [selectedTasks, setSelectedTasks] = React.useState<string[]>([])
+  const [isSaving, setIsSaving] = React.useState(false)
   const router = useRouter()
+
+  // Add state for keyboard navigation
+  const [focusedTaskId, setFocusedTaskId] = React.useState<string | null>(null)
 
   // Filter tasks by current project
   const projectTasks = React.useMemo(() => {
@@ -268,6 +286,66 @@ export function TasksList({ className }: TasksListProps) {
   const { pinnedTasks, unpinnedGroups } = React.useMemo(() => {
     return groupTasksByPinnedAndDate(projectTasks);
   }, [projectTasks]);
+
+  // Create a flat array of all tasks in display order
+  const orderedTasks = React.useMemo(() => {
+    const allTasks: Task[] = [...pinnedTasks];
+    Object.values(unpinnedGroups).forEach(tasks => {
+      allTasks.push(...tasks);
+    });
+    return allTasks;
+  }, [pinnedTasks, unpinnedGroups]);
+
+  // Handle keyboard navigation
+  const handleKeyDown = React.useCallback((e: KeyboardEvent) => {
+    if (!selectedProjectId || orderedTasks.length === 0) return;
+
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      
+      const currentIndex = focusedTaskId 
+        ? orderedTasks.findIndex(task => task.id === focusedTaskId)
+        : -1;
+
+      let nextIndex: number;
+      if (e.key === 'ArrowDown') {
+        nextIndex = currentIndex === -1 ? 0 : currentIndex + 1;
+        if (nextIndex >= orderedTasks.length) {
+          nextIndex = 0; // Wrap to first task
+        }
+      } else {
+        nextIndex = currentIndex === -1 ? orderedTasks.length - 1 : currentIndex - 1;
+        if (nextIndex < 0) {
+          nextIndex = orderedTasks.length - 1; // Wrap to last task
+        }
+      }
+
+      const nextTask = orderedTasks[nextIndex];
+      if (nextTask) {
+        setFocusedTaskId(nextTask.id);
+        selectTask(nextTask.id);
+        // Update URL
+        router.replace(`/tasks?project=${selectedProjectId}&task=${nextTask.id}`, {
+          scroll: false
+        });
+      }
+    }
+  }, [focusedTaskId, orderedTasks, selectedProjectId, router, selectTask]);
+
+  // Add keyboard event listener
+  React.useEffect(() => {
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [handleKeyDown]);
+
+  // Update focused task when selected task changes
+  React.useEffect(() => {
+    if (selectedTaskId) {
+      setFocusedTaskId(selectedTaskId);
+    }
+  }, [selectedTaskId]);
 
   const handleTaskClick = async (e: React.MouseEvent, taskId: string) => {
     // Prevent any default behavior and stop propagation
@@ -364,41 +442,51 @@ export function TasksList({ className }: TasksListProps) {
 
   const handleAddTask = async () => {
     if (selectedProjectId) {
-      const newTask = await addTask(selectedProjectId);
-      if (newTask) {
-        // Update URL and ensure task is selected
-        await router.replace(`/tasks?project=${selectedProjectId}&task=${newTask.id}`, {
-          scroll: false
-        });
-        
-        // Focus the title input after navigation with multiple attempts
-        const focusInput = () => {
-          const titleInput = document.querySelector(`[data-task-id="${newTask.id}"] input[type="text"]`);
-          if (titleInput instanceof HTMLInputElement) {
-            titleInput.focus();
-            titleInput.select();
-            
-            // Ensure the task is visible in the list
-            const taskElement = document.querySelector(`[data-task-id="${newTask.id}"]`);
-            if (taskElement) {
-              taskElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-            
-            return true;
-          }
-          return false;
-        };
-        
-        // Try multiple times with increasing delays
-        setTimeout(() => {
-          if (!focusInput()) {
-            setTimeout(() => {
-              if (!focusInput()) {
-                setTimeout(focusInput, 300);
+      try {
+        // Add a loading state to prevent double clicks
+        if (isSaving) return;
+        setIsSaving(true);
+
+        const newTask = await addTask(selectedProjectId);
+        if (newTask) {
+          // Update URL and ensure task is selected
+          await router.replace(`/tasks?project=${selectedProjectId}&task=${newTask.id}`, {
+            scroll: false
+          });
+          
+          // Focus the title input after navigation with multiple attempts
+          const focusInput = () => {
+            const titleInput = document.querySelector(`[data-task-id="${newTask.id}"] input[type="text"]`);
+            if (titleInput instanceof HTMLInputElement) {
+              titleInput.focus();
+              titleInput.select();
+              
+              // Ensure the task is visible in the list
+              const taskElement = document.querySelector(`[data-task-id="${newTask.id}"]`);
+              if (taskElement) {
+                taskElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
               }
-            }, 200);
-          }
-        }, 100);
+              
+              return true;
+            }
+            return false;
+          };
+          
+          // Try multiple times with increasing delays
+          setTimeout(() => {
+            if (!focusInput()) {
+              setTimeout(() => {
+                if (!focusInput()) {
+                  setTimeout(focusInput, 300);
+                }
+              }, 200);
+            }
+          }, 100);
+        }
+      } catch (error) {
+        console.error('Error adding task:', error);
+      } finally {
+        setIsSaving(false);
       }
     }
   };
@@ -434,9 +522,9 @@ export function TasksList({ className }: TasksListProps) {
                     <MoreHorizontal className="h-4 w-4" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
+                <DropdownMenuContent align="start" sideOffset={5} className="w-[200px]">
                   <DropdownMenuLabel className="text-xs text-muted-foreground">Actions</DropdownMenuLabel>
-                  <DropdownMenuItem onClick={handleSelectAll} className="flex items-center gap-2 text-sm cursor-pointer">
+                  <DropdownMenuItem onClick={handleSelectAll} className="flex items-center gap-1 p-1 pl-2 text-sm cursor-pointer">
                     {selectedTasks.length === projectTasks.length ? (
                       <>
                         <Circle className="h-2 w-2" />
@@ -449,20 +537,38 @@ export function TasksList({ className }: TasksListProps) {
                       </>
                     )}
                   </DropdownMenuItem>
+                  <DropdownMenuItem 
+                    onClick={() => {
+                      selectedTasks.forEach(taskId => {
+                        const task = tasks.find(t => t.id === taskId)
+                        if (task) {
+                          deleteTask(task.id)
+                        }
+                      })
+                      setSelectedTasks([])
+                    }} 
+                    className="flex items-center gap-2 p-1 pl-2 text-sm cursor-pointer text-red-500 hover:text-red-400"
+                  >
+                    <Trash2 className="h-2 w-2 text-red-500" /> Delete
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuLabel className="text-xs text-muted-foreground">Change</DropdownMenuLabel>
-                  <DropdownMenuGroup>
-                    {statusOptions.map(option => (
-                      <DropdownMenuItem 
-                        key={option.value}
-                        onClick={() => handleStatusChange(option.value as Task['status'])}
-                        className="flex items-center gap-3 p-2 pl-3 text-sm cursor-pointer"
-                      >
-                        <span className={cn("h-2 w-2 rounded-full inline-block", getStatusColor(option.value as Task['status']))} />
-                        {option.label}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuGroup>
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger className="flex items-center gap-2 p-1 pl-2 text-sm cursor-pointer">
+                      <span className="relative flex items-center">Change status</span>
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent sideOffset={2} alignOffset={-5}>
+                      {statusOptions.map(option => (
+                        <DropdownMenuItem 
+                          key={option.value}
+                          onClick={() => handleStatusChange(option.value as Task['status'])}
+                          className="flex items-center gap-2 p-1 pl-3 text-sm cursor-pointer hover:bg-accent hover:text-accent-foreground"
+                        >
+                          <span className={cn("h-2 w-2 rounded-full inline-block", getStatusColor(option.value as Task['status']))} />
+                          {option.label}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
@@ -489,10 +595,11 @@ export function TasksList({ className }: TasksListProps) {
                   </h3>
                   {pinnedTasks.map((task) => (
                     <TaskItem
-                      key={task.id}
+                      key={`pinned-${task.id}`}
                       task={task}
                       isSelected={selectedTaskId === task.id}
                       isChecked={selectedTasks.includes(task.id)}
+                      isFocused={focusedTaskId === task.id}
                       onCheck={(e) => handleCheckboxClick(e, task.id)}
                       onClick={(e) => handleTaskClick(e, task.id)}
                     />
@@ -508,10 +615,11 @@ export function TasksList({ className }: TasksListProps) {
                   </h3>
                   {tasks.map((task) => (
                     <TaskItem
-                      key={task.id}
+                      key={`${dateGroup}-${task.id}`}
                       task={task}
                       isSelected={selectedTaskId === task.id}
                       isChecked={selectedTasks.includes(task.id)}
+                      isFocused={focusedTaskId === task.id}
                       onCheck={(e) => handleCheckboxClick(e, task.id)}
                       onClick={(e) => handleTaskClick(e, task.id)}
                     />
