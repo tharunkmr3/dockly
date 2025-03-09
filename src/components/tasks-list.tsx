@@ -266,8 +266,7 @@ export function TasksList({ className }: TasksListProps) {
     selectedProjectId,
     updateTask,
     addTask,
-    deleteTask,
-    selectTask
+    deleteTask
   } = useTask()
   const [isCollapsed, setIsCollapsed] = React.useState(false)
   const [selectedTasks, setSelectedTasks] = React.useState<string[]>([])
@@ -286,59 +285,6 @@ export function TasksList({ className }: TasksListProps) {
   const { pinnedTasks, unpinnedGroups } = React.useMemo(() => {
     return groupTasksByPinnedAndDate(projectTasks);
   }, [projectTasks]);
-
-  // Create a flat array of all tasks in display order
-  const orderedTasks = React.useMemo(() => {
-    const allTasks: Task[] = [...pinnedTasks];
-    Object.values(unpinnedGroups).forEach(tasks => {
-      allTasks.push(...tasks);
-    });
-    return allTasks;
-  }, [pinnedTasks, unpinnedGroups]);
-
-  // Handle keyboard navigation
-  const handleKeyDown = React.useCallback((e: KeyboardEvent) => {
-    if (!selectedProjectId || orderedTasks.length === 0) return;
-
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      
-      const currentIndex = focusedTaskId 
-        ? orderedTasks.findIndex(task => task.id === focusedTaskId)
-        : -1;
-
-      let nextIndex: number;
-      if (e.key === 'ArrowDown') {
-        nextIndex = currentIndex === -1 ? 0 : currentIndex + 1;
-        if (nextIndex >= orderedTasks.length) {
-          nextIndex = 0; // Wrap to first task
-        }
-      } else {
-        nextIndex = currentIndex === -1 ? orderedTasks.length - 1 : currentIndex - 1;
-        if (nextIndex < 0) {
-          nextIndex = orderedTasks.length - 1; // Wrap to last task
-        }
-      }
-
-      const nextTask = orderedTasks[nextIndex];
-      if (nextTask) {
-        setFocusedTaskId(nextTask.id);
-        selectTask(nextTask.id);
-        // Update URL
-        router.replace(`/tasks?project=${selectedProjectId}&task=${nextTask.id}`, {
-          scroll: false
-        });
-      }
-    }
-  }, [focusedTaskId, orderedTasks, selectedProjectId, router, selectTask]);
-
-  // Add keyboard event listener
-  React.useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [handleKeyDown]);
 
   // Update focused task when selected task changes
   React.useEffect(() => {
