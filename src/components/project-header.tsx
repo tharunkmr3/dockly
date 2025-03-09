@@ -1,7 +1,7 @@
 'use client';
 
 import * as React from "react";
-import { Search, Share2, Loader2, Trash2 } from 'lucide-react';
+import { Search, Share2, Loader2, Trash2, Folder, Settings2, User, CheckCircle2 } from 'lucide-react';
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
 import {
@@ -9,7 +9,6 @@ import {
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
-  BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 
 import {
@@ -114,19 +113,6 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
       setSearchQuery("");
     };
 
-    // Handle navigation to the first project when clicking Home
-    const handleHomeClick = (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (projects.length > 0) {
-        // Sort projects by creation date (newest first) to match sidebar order
-        const sortedProjects = [...projects].sort((a, b) => 
-          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-        );
-        router.push(`/tasks?project=${sortedProjects[0].id}`);
-      }
-    };
-
     // Close search results when clicking outside
     React.useEffect(() => {
       const handleClickOutside = (event: MouseEvent) => {
@@ -179,62 +165,40 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
               )}
               <Breadcrumb>
                 <BreadcrumbList>
-                  <BreadcrumbItem className="pointer-events-auto">
-                    <BreadcrumbLink 
-                      href="/tasks"
-                      onClick={handleHomeClick}
-                      className="text-muted-foreground hover:text-foreground"
-                    >
-                      Home
-                    </BreadcrumbLink>
-                  </BreadcrumbItem>
-                  <BreadcrumbSeparator />
-                  {currentPageName ? (
-                    <BreadcrumbItem>
+                  <BreadcrumbItem>
+                    {currentPageName ? (
                       <BreadcrumbLink 
                         href={pathname}
-                        className="font-medium truncate max-w-[100px]"
+                        className="font-medium truncate max-w-[200px] flex items-center gap-2"
                       >
-                        {currentPageName}
+                        {pathname === '/account' && <User className="h-4 w-4 flex-shrink-0" />}
+                        {pathname === '/settings' && <Settings2 className="h-4 w-4 flex-shrink-0" />}
+                        <span className="truncate">{currentPageName}</span>
                       </BreadcrumbLink>
-                    </BreadcrumbItem>
-                  ) : (
-                    <BreadcrumbItem>
-                      {selectedProjectId && (
-                        <BreadcrumbLink 
-                          asChild
-                          className="font-medium truncate max-w-[100px]"
-                        >
-                          <Link href={`/tasks?project=${selectedProjectId}`}>
-                            {currentProject?.title || 'Default Project'}
+                    ) : (
+                      <BreadcrumbLink 
+                        asChild
+                        className="font-medium truncate max-w-[200px] flex items-center gap-2"
+                      >
+                        {selectedTaskId ? (
+                          <Link href={`/tasks?project=${selectedProjectId}&task=${selectedTaskId}`} className="flex items-center gap-2">
+                            <CheckCircle2 className="h-4 w-4 flex-shrink-0" />
+                            <span className="truncate">{currentTask?.title || 'Untitled Task'}</span>
                           </Link>
-                        </BreadcrumbLink>
-                      )}
-                      {!selectedProjectId && (
-                        <BreadcrumbLink 
-                          href="#"
-                          className="font-medium truncate max-w-[150px]"
-                        >
-                          Default Project
-                        </BreadcrumbLink>
-                      )}
-                    </BreadcrumbItem>
-                  )}
-                  {currentTask && !currentPageName && (
-                    <>
-                      <BreadcrumbSeparator />
-                      <BreadcrumbItem>
-                        <BreadcrumbLink 
-                          asChild
-                          className="font-medium truncate max-w-[150px]"
-                        >
-                          <Link href={`/tasks?project=${selectedProjectId}&task=${selectedTaskId}`}>
-                            {currentTask.title}
+                        ) : selectedProjectId ? (
+                          <Link href={`/tasks?project=${selectedProjectId}`} className="flex items-center gap-2">
+                            <Folder className="h-4 w-4 flex-shrink-0" />
+                            <span className="truncate">{currentProject?.title || 'Default Project'}</span>
                           </Link>
-                        </BreadcrumbLink>
-                      </BreadcrumbItem>
-                    </>
-                  )}
+                        ) : (
+                          <Link href="/tasks" className="flex items-center gap-2">
+                            <Folder className="h-4 w-4 flex-shrink-0" />
+                            <span className="truncate">Default Project</span>
+                          </Link>
+                        )}
+                      </BreadcrumbLink>
+                    )}
+                  </BreadcrumbItem>
                 </BreadcrumbList>
               </Breadcrumb>
             </div>
@@ -264,7 +228,7 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                   >
                     {searchResults.map(({ projectId, projectTitle, tasks }) => (
                       <div key={projectId} className="py-1">
-                        <div className="px-2 py-1 text-xs font-medium text-muted-foreground bg-neutral-800/50">
+                        <div className="px-2 py-1 text-xs font-medium text-muted-foreground bg-neutral-800/50 truncate">
                           {projectTitle}
                         </div>
                         {tasks.map((task) => (
@@ -283,7 +247,7 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                             </div>
                             <span className={cn(
                               "text-sm",
-                              task.status === "completed" && "line-through text-muted-foreground"
+                              task.status === "completed" && "line-through text-muted-foreground truncate"
                             )}>
                               {task.title}
                             </span>
@@ -335,8 +299,8 @@ export function ProjectHeader({ className }: ProjectHeaderProps) {
                 </AlertDialog>
               )}
               <ShareDialog projectId={selectedProjectId} taskId={selectedTaskId}>
-                <Button variant="outline" className="shrink-0 h-8">
-                  <Share2 className="h-4" />
+                <Button variant="outline" className="shrink-0 h-8 px-3">
+                  <Share2 className="h-4 w-4" />
                 </Button>
               </ShareDialog>
             </div>

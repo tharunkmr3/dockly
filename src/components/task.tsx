@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/input"
 import { useTask } from "@/contexts/TaskContext"
 import type { Database } from "@/types/database.types"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/ui/Button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -591,9 +591,12 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
 
   // Add cleanup effect for tag update timeout
   React.useEffect(() => {
+    // Capture the current value of the ref inside the effect
+    const timeoutId = tagUpdateTimeoutRef.current;
+    
     return () => {
-      if (tagUpdateTimeoutRef.current) {
-        clearTimeout(tagUpdateTimeoutRef.current)
+      if (timeoutId) {
+        clearTimeout(timeoutId)
       }
     }
   }, [])
