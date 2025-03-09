@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/input"
 import { useTask } from "@/contexts/TaskContext"
 import type { Database } from "@/types/database.types"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/Button"
+import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
