@@ -1,5 +1,5 @@
 ---
-description: Do not change existing styling or functionality
+description: rules
 globs: 
 alwaysApply: false
 ---
@@ -7,3 +7,11 @@ alwaysApply: false
 # Your rule content
 
 - Do not change existing styling or functionality
+- Reuse components if they already exist
+- Always use shadcn components for ui, if they are not available install
+- Use terminal to copy stuff if it exists instead of recreating
+- Write the most efficient code possible
+- Make reusuable if the file is becoming to large
+- Create test cases before writing code and cosinder those while coding
+- Keep all files related to specific component in the folder
+- Do not create duplicate code

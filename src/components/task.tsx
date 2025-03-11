@@ -530,7 +530,7 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
       )}
       <Separator orientation="horizontal" className="mt-2" />
       </div>
-      <div onClick={(e) => e.stopPropagation()} className="h-full">
+      <div onClick={(e) => e.stopPropagation()} className="h-full flex-1 overflow-hidden pt-4">
         <Editor task={task} />
       </div>
 

@@ -6,6 +6,7 @@ import "@blocknote/mantine/style.css";
 import { useTask } from "@/contexts/TaskContext";
 import type { Database } from "@/types/database.types";
 import React, { useState, useEffect, useRef } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 
 // Import custom styles last to ensure they override BlockNote's defaults
 import "./style.css";
@@ -56,6 +57,9 @@ function EditorWrapper({ task }: EditorProps) {
       const editor = editorRef.current;
       
       try {
+        // Add a delay to make the skeleton visible
+        await new Promise(resolve => setTimeout(resolve, 1000));
+
         // First try to load from database (priority)
         if (initialDescriptionRef.current) {
           console.log('Loading content from database');
@@ -144,8 +148,24 @@ function EditorWrapper({ task }: EditorProps) {
   }, [id, task, updateTask]);
   
   if (isLoading) {
-    return <div className="p-4">Loading editor...</div>;
+    return (
+      <div className="px-0 mt-2 space-y-4">
+        <Skeleton className="h-4 w-3/4" />
+        <Skeleton className="h-4 w-1/2" />
+        <Skeleton className="h-4 w-5/6" />
+        <Skeleton className="h-4 w-2/3" />
+        <Skeleton className="h-4 w-4/5" />
+        <div className="mt-12"></div>
+        <Skeleton className="h-4 w-full" />
+        <Skeleton className="h-4 w-1/2" />
+        <Skeleton className="h-4 w-2/3" />
+      </div>
+    );
   }
   
-  return <BlockNoteView editor={editorRef.current} />;
+  return (
+    <div className="h-full flex flex-col">
+      <BlockNoteView editor={editorRef.current} />
+    </div>
+  );
 }

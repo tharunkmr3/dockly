@@ -218,7 +218,8 @@ export class DatabaseService {
         title,
         user_id: user.id,
         status: 'todo',
-        priority: 'medium'
+        priority: 'medium',
+        tags: []
       })
       .select()
       .single()
@@ -234,6 +235,11 @@ export class DatabaseService {
     // Ensure status is one of the allowed values
     if (data.status && !['todo', 'in_progress', 'completed', 'blocked'].includes(data.status)) {
       throw new Error("Invalid status value")
+    }
+
+    // Ensure tags is an array if provided
+    if (data.tags && !Array.isArray(data.tags)) {
+      throw new Error("Tags must be an array")
     }
 
     const { error } = await supabase

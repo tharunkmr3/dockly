@@ -9,12 +9,7 @@ import { useAuthContext } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 
-type TaskMetadata = {
-  tags?: string[];
-  cursorPosition?: number;
-};
-
-type Task = Database['public']['Tables']['tasks']['Row'] & TaskMetadata;
+type Task = Database['public']['Tables']['tasks']['Row'];
 
 type Project = Database['public']['Tables']['projects']['Row'];
 
@@ -80,32 +75,10 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
     setIsLoading(true);
     try {
       const tasks = await DatabaseService.getAllTasks();
-      // Extract metadata from description
-      const tasksWithData = tasks.map(task => {
-        const description = task.description || '';
-        const metadataMatch = description.match(/<!--metadata:(.*?)-->/);
-        let metadata: TaskMetadata = { tags: [], cursorPosition: undefined };
-        
-        if (metadataMatch) {
-          try {
-            metadata = JSON.parse(metadataMatch[1]);
-          } catch (e) {
-            console.error('Failed to parse task metadata:', e);
-          }
-        }
-        
-        return {
-          ...task,
-          description: description.replace(/<!--metadata:.*?-->/, ''),
-          tags: metadata.tags || [],
-          cursorPosition: metadata.cursorPosition
-        };
-      });
-      
-      setTasks(tasksWithData);
+      setTasks(tasks);
       
       // Update available tags
-      const allTags = new Set(tasksWithData.flatMap(t => t.tags || []));
+      const allTags = new Set(tasks.flatMap(t => t.tags || []));
       setAvailableTags(Array.from(allTags));
     } catch (error) {
       const message = error instanceof Error ? error.message : 'An unexpected error occurred while loading tasks';
@@ -202,19 +175,17 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
               }
               const newTask = {
                 ...payload.new,
-                tags: [],
-                cursorPosition: undefined
+                cursor_position: null
               };
               return [...prev, newTask];
             });
           } else if (payload.eventType === 'UPDATE') {
             setTasks(prev => prev.map(t => {
               if (t.id === payload.new.id) {
-                // Preserve metadata when updating
+                // Preserve cursor position when updating
                 return {
                   ...payload.new,
-                  tags: t.tags || [],
-                  cursorPosition: t.cursorPosition
+                  cursor_position: t.cursor_position
                 };
               }
               return t;
@@ -410,8 +381,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
         }
         const newTask = {
           ...task,
-          tags: [],
-          cursorPosition: undefined,
+          cursor_position: null,
           description: ''
         };
         return [...prev, newTask];
@@ -436,50 +406,22 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
   async function updateTask(task: Task) {
     setIsSaving(true);
     try {
-      // Check if this is a tags-only update
-      const isTagsOnlyUpdate = Object.keys(task).length === 2 && 'id' in task && 'tags' in task;
-      
-      if (isTagsOnlyUpdate) {
-        // For tag updates, only update the database
-        await DatabaseService.updateTask(task.id, {
-          description: tasks.find(t => t.id === task.id)?.description || ''
-        });
-        return;
-      }
-
-      // Extract metadata
-      const { tags, cursorPosition, ...taskData } = task;
-      
       // Validate status
-      if (taskData.status && !['todo', 'in_progress', 'completed', 'blocked'].includes(taskData.status)) {
+      if (task.status && !['todo', 'in_progress', 'completed', 'blocked'].includes(task.status)) {
         throw new Error('Invalid status value');
       }
-      
-      // Store metadata in description
-      const description = task.description || '';
-      const metadataMatch = description.match(/<!--metadata:(.*?)-->/);
-      const metadata = { tags, cursorPosition };
-      const metadataString = `<!--metadata:${JSON.stringify(metadata)}-->`;
-      
-      // Update description with metadata
-      const newDescription = metadataMatch
-        ? description.replace(/<!--metadata:.*?-->/, metadataString)
-        : `${metadataString}${description}`;
 
-      // Optimistically update local state for non-tag updates
+      // Optimistically update local state
       setTasks(prevTasks => 
         prevTasks.map(t => 
           t.id === task.id 
-            ? { ...t, ...taskData, description: newDescription, tags, cursorPosition }
+            ? { ...t, ...task }
             : t
         )
       );
 
       // Update task in database
-      await DatabaseService.updateTask(task.id, {
-        ...taskData,
-        description: newDescription
-      });
+      await DatabaseService.updateTask(task.id, task);
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to update task';
       console.error('Error updating task:', error);
