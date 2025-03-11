@@ -1,0 +1,10 @@
+.bn-container .bn-editor {
+  background-color: transparent !important;
+}
+/* Additional styling for better visibility */
+.bn-container {
+  --bn-colors-editor: transparent;
+}
+.mantine-focus-auto.bn-button.mantine-ActionIcon-root.mantine-UnstyledButton-root {
+    height: 12px;
+}

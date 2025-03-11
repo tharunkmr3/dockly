@@ -1,31 +1,14 @@
 "use client"
 
 import * as React from "react"
-import { useEditor, EditorContent, Editor } from '@tiptap/react'
-import StarterKit from '@tiptap/starter-kit'
-import Heading from '@tiptap/extension-heading'
-import BulletList from '@tiptap/extension-bullet-list'
-import OrderedList from '@tiptap/extension-ordered-list'
-import TaskList from '@tiptap/extension-task-list'
-import TaskItem from '@tiptap/extension-task-item'
-import Bold from '@tiptap/extension-bold'
-import Italic from '@tiptap/extension-italic'
-import Strike from '@tiptap/extension-strike'
-import Code from '@tiptap/extension-code'
-import Highlight from '@tiptap/extension-highlight'
-import Link from '@tiptap/extension-link'
-import Image from '@tiptap/extension-image'
-import Placeholder from '@tiptap/extension-placeholder'
-import { Bold as BoldIcon, Italic as ItalicIcon, Strikethrough, Code as CodeIcon, 
-         List, ListOrdered, CheckSquare, Heading1, Heading2, Heading3, Link as LinkIcon, Highlighter, X, ImageIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Separator } from "@/components/ui/separator"
-import { Toggle } from "@/components/ui/toggle"
 import { Input } from "@/components/ui/input"
 import { useTask } from "@/contexts/TaskContext"
 import type { Database } from "@/types/database.types"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { X } from "lucide-react"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,25 +16,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useRouter, usePathname, useSearchParams } from "next/navigation"
+import { Editor } from "./blocknote_editor/DynamicEditor"
 
 type Task = Database['public']['Tables']['tasks']['Row'] & {
   tags?: string[];
-  cursorPosition?: number;
   status: "todo" | "in_progress" | "completed" | "blocked";
-};
-
-type EditorView = {
-  state: {
-    doc: {
-      textContent: string;
-    };
-    selection: {
-      from: number;
-    };
-  };
-  dom: {
-    innerHTML: string;
-  };
 };
 
 interface TaskProps {
@@ -143,8 +112,6 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
   const tagInputRef = React.useRef<HTMLInputElement>(null)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const titleUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
-  const editorUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
-  const tagUpdateTimeoutRef = React.useRef<NodeJS.Timeout | undefined>(undefined)
   const [isTagInputFocused, setIsTagInputFocused] = React.useState(false)
 
   const SAVE_DELAY_TYPING = 500; // 0.5s delay while typing
@@ -164,39 +131,7 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
     }
   }, [task, updateTask]);
 
-  const handleEditorUpdate = React.useCallback((editor: Editor) => {
-    if (task) {
-      const currentContent = editor.getHTML();
-      if (currentContent !== task.description?.replace(/<!--metadata:.*?-->/, '')) {
-        // Optimistically update the task description
-        task.description = currentContent;
-        updateTask({
-          ...task,
-          description: currentContent,
-          cursorPosition: editor.state.selection.from
-        });
-      }
-    }
-  }, [task, updateTask]);
-
-  const handleTagUpdate = React.useCallback((newTags: string[]) => {
-    if (task) {
-      // Clear any pending updates
-      if (tagUpdateTimeoutRef.current) {
-        clearTimeout(tagUpdateTimeoutRef.current)
-      }
-      
-      // Update immediately without delay since tags are discrete actions
-      const updatedTask = {
-        ...task,  // Preserve other task properties
-        tags: newTags
-      }
-      updateTask(updatedTask)
-    }
-  }, [task, updateTask])
-
   const debouncedTitleUpdate = useDebounceUpdate<string>(handleTitleUpdate, SAVE_DELAY_TYPING);
-  const debouncedEditorUpdate = useDebounceUpdate<Editor>(handleEditorUpdate, SAVE_DELAY_TYPING);
 
   const handleTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     console.log('[Task] Title changed:', { taskId, newValue: e.target.value });
@@ -332,139 +267,52 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
     }
   }
 
-  // Memoize the editor instance to prevent unnecessary re-renders
-  const editorConfig = React.useMemo(() => ({
-    extensions: [
-      StarterKit.configure({
-        heading: false,
-        bulletList: false,
-        orderedList: false,
-        bold: false,
-        italic: false,
-        strike: false,
-        code: false,
-      }),
-      Heading.configure({ levels: [1, 2, 3] }),
-      BulletList,
-      OrderedList,
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      Bold,
-      Italic,
-      Strike,
-      Code,
-      Highlight,
-      Link.configure({ openOnClick: false }),
-      Image.configure({
-        HTMLAttributes: {
-          class: 'rounded-lg max-w-full h-auto my-4',
-        },
-      }),
-      Placeholder.configure({
-        placeholder: 'Add your description here...',
-        emptyEditorClass: 'text-sm text-muted-foreground',
-      }),
-    ],
-    content: '',
-    editorProps: {
-      attributes: {
-        class: 'prose prose-sm dark:prose-invert max-w-none focus:outline-none min-h-[200px] text-sm prose-img:max-w-full prose-img:h-auto prose-img:my-4 prose-img:rounded-lg',
-      },
-      handleDOMEvents: {
-        blur: (view: EditorView) => {
-          if (task) {
-            const currentContent = view.state.doc.textContent ? view.dom.innerHTML : '';
-            if (currentContent !== task.description?.replace(/<!--metadata:.*?-->/, '')) {
-              updateTask({
-                ...task,
-                description: currentContent,
-                cursorPosition: view.state.selection.from
-              });
-            }
-          }
-          return false;
-        },
-        focus: () => false
+  const handleTagUpdate = React.useCallback((newTags: string[]) => {
+    if (task) {
+      // Clear any pending updates
+      if (titleUpdateTimeoutRef.current) {
+        clearTimeout(titleUpdateTimeoutRef.current)
       }
-    },
-    onUpdate: ({ editor }: { editor: Editor }) => {
-      debouncedEditorUpdate(editor);
-    },
-    autofocus: false,
-    editable: true,
-    onCreate: ({ editor }: { editor: Editor }) => {
-      if (task?.description) {
-        const cleanContent = task.description.replace(/<!--metadata:.*?-->/, '');
-        editor.commands.setContent(cleanContent, false);
+      
+      // Update immediately without delay since tags are discrete actions
+      const updatedTask = {
+        ...task,  // Preserve other task properties
+        tags: newTags
       }
-      if (task?.cursorPosition) {
-        editor.commands.setTextSelection(task.cursorPosition);
-      }
-    },
-    onSelectionUpdate: ({ editor }: { editor: Editor }) => {
-      if (task && editor.state.selection) {
-        const cursorPosition = editor.state.selection.from;
-        if (task.cursorPosition !== cursorPosition) {
-          task.cursorPosition = cursorPosition;
-        }
-      }
-    },
-    immediatelyRender: true
-  }), [task, updateTask, debouncedEditorUpdate]);
-
-  const editor = useEditor(editorConfig);
-
-  // Update editor content when task changes
-  React.useEffect(() => {
-    if (editor && task?.description) {
-      const cleanContent = task.description.replace(/<!--metadata:.*?-->/, '');
-      if (editor.getHTML() !== cleanContent) {
-        editor.commands.setContent(cleanContent, false);
-      }
-    } else if (editor) {
-      editor.commands.setContent('');
+      updateTask(updatedTask)
     }
-  }, [editor, task?.id, task?.description]);
-
-  const addImage = React.useCallback(() => {
-    fileInputRef.current?.click()
-  }, [])
+  }, [task, updateTask])
 
   const handleImageUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (file && editor) {
-      const reader = new FileReader()
-      reader.onload = (e) => {
-        const result = e.target?.result
-        if (typeof result === 'string') {
-          editor.chain().focus().insertContent({
-            type: 'image',
-            attrs: { src: result }
-          }).run()
-        }
-      }
-      reader.readAsDataURL(file)
-    }
     // Reset the input so the same file can be selected again
     event.target.value = ''
   }
 
-  const addLink = React.useCallback(() => {
-    const url = window.prompt('URL')
-    if (url && editor) {
-      editor.chain().focus().setLink({ href: url }).run()
+  const handleTaskClick = async (e: React.MouseEvent) => {
+    // Only handle click if it's directly on the task container
+    const target = e.target as HTMLElement;
+    const isButton = target.closest('button');
+    const isInput = target.closest('input');
+    const isEditor = target.closest('.ProseMirror');
+    
+    // Don't trigger selection if clicking on interactive elements
+    if (isButton || isInput || isEditor || isSelected) {
+      return;
     }
-  }, [editor])
 
-  // Cleanup timeout on unmount
-  React.useEffect(() => {
-    const timeoutRef = editorUpdateTimeoutRef.current;
-    return () => {
-      if (timeoutRef) {
-        clearTimeout(timeoutRef)
+    e.preventDefault();
+    e.stopPropagation();
+
+    if (task?.project_id) {
+      try {
+        await router.replace(`/tasks?project=${task.project_id}&task=${taskId}`, {
+          scroll: false
+        });
+      } catch (error) {
+        console.error('[Task] Navigation error:', error);
       }
     }
-  }, [])
+  };
 
   // Effect for updating title and detecting new task
   React.useEffect(() => {
@@ -516,38 +364,6 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
     }
   }, [isSelected, isNewTask]);
 
-  // Effect for ensuring the editor is shown for new tasks
-  React.useEffect(() => {
-    if (isNewTask && isSelected && editor && !editor.isActive) {
-      // Force the editor to be active for new tasks
-      setTimeout(() => {
-        editor.commands.focus();
-      }, 300);
-    }
-  }, [isNewTask, isSelected, editor]);
-
-  // Effect for focusing description editor when task is selected
-  React.useEffect(() => {
-    if (!isNewTask && isSelected && task && !isTitleFocused && !isTagInputFocused && editor) {
-      const timeoutId = setTimeout(() => {
-        editor.commands.focus()
-      }, 0)
-      
-      return () => clearTimeout(timeoutId)
-    }
-  }, [isSelected, task, isTitleFocused, isTagInputFocused, isNewTask, editor])
-
-  const handleTitleFocus = () => {
-    setIsTitleFocused(true);
-    // Use a small timeout to ensure the input is properly focused and selected
-    setTimeout(() => {
-      if (titleInputRef.current) {
-        titleInputRef.current.focus();
-        titleInputRef.current.select();
-      }
-    }, 10);
-  };
-
   // Track route changes using pathname and searchParams
   React.useEffect(() => {
     console.log('[Task] Route changed:', { 
@@ -563,43 +379,16 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
     console.log('[Task] Selection state changed:', { taskId, isSelected });
   }, [taskId, isSelected]);
 
-  const handleTaskClick = async (e: React.MouseEvent) => {
-    // Only handle click if it's directly on the task container
-    const target = e.target as HTMLElement;
-    const isButton = target.closest('button');
-    const isInput = target.closest('input');
-    const isEditor = target.closest('.ProseMirror');
-    
-    // Don't trigger selection if clicking on interactive elements
-    if (isButton || isInput || isEditor || isSelected) {
-      return;
-    }
-
-    e.preventDefault();
-    e.stopPropagation();
-
-    if (task?.project_id) {
-      try {
-        await router.replace(`/tasks?project=${task.project_id}&task=${taskId}`, {
-          scroll: false
-        });
-      } catch (error) {
-        console.error('[Task] Navigation error:', error);
+  const handleTitleFocus = () => {
+    setIsTitleFocused(true);
+    // Use a small timeout to ensure the input is properly focused and selected
+    setTimeout(() => {
+      if (titleInputRef.current) {
+        titleInputRef.current.focus();
+        titleInputRef.current.select();
       }
-    }
+    }, 10);
   };
-
-  // Add cleanup effect for tag update timeout
-  React.useEffect(() => {
-    // Capture the current value of the ref inside the effect
-    const timeoutId = tagUpdateTimeoutRef.current;
-    
-    return () => {
-      if (timeoutId) {
-        clearTimeout(timeoutId)
-      }
-    }
-  }, [])
 
   if (!task) {
     return null
@@ -615,6 +404,7 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
       data-task-id={taskId}
       onClick={handleTaskClick}
     >
+      <div className="px-0">
       <input
         type="file"
         ref={fileInputRef}
@@ -703,11 +493,22 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
                 onChange={handleTagInputChange}
                 onKeyDown={handleTagKeyDown}
                 onFocus={() => setIsTagInputFocused(true)}
-                onBlur={() => setIsTagInputFocused(false)}
+                onBlur={() => {
+                  setIsTagInputFocused(false);
+                  // Add a small delay to allow click events to process
+                  setTimeout(() => {
+                    if (tagSuggestions.length > 0) {
+                      setTagSuggestions([]);
+                    }
+                  }, 200);
+                }}
                 placeholder="Add tag..."
-                className="h-8 w-full text-sm ring-0 ring-offset-0 focus-visible:ring-0 focus-visible:ring-offset-0 bg-transparent border-0 p-0"
+                className={cn(
+                  "h-8 w-full text-sm ring-0 ring-offset-0 focus-visible:ring-0 focus-visible:ring-offset-0 bg-transparent border-0 p-0",
+                  isTagInputFocused && "ring-2 ring-primary"
+                )}
               />
-              {tagSuggestions.length > 0 && (
+              {tagSuggestions.length > 0 && isTagInputFocused && (
                 <div className="absolute top-full left-0 mt-1 min-w-60 bg-neutral-800 rounded-md shadow-lg z-10 max-h-40 overflow-y-auto" data-tag-container>
                   {tagSuggestions.map((suggestion, index) => (
                     <div
@@ -728,117 +529,11 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
         </div>
       )}
       <Separator orientation="horizontal" className="mt-2" />
-      <div className="flex flex-col">
-        {isSelected ? (
-          <>
-            <div className="flex flex-wrap items-center gap-1 py-2">
-              <Toggle
-                size="sm"
-                pressed={editor?.isActive('heading', { level: 1 })}
-                onPressedChange={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
-              >
-                <Heading1 className="h-4 w-4" />
-              </Toggle>
-              <Toggle
-                size="sm"
-                pressed={editor?.isActive('heading', { level: 2 })}
-                onPressedChange={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
-              >
-                <Heading2 className="h-4 w-4" />
-              </Toggle>
-              <Toggle
-                size="sm"
-                pressed={editor?.isActive('heading', { level: 3 })}
-                onPressedChange={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()}
-              >
-                <Heading3 className="h-4 w-4" />
-              </Toggle>
-              <Separator orientation="vertical" className="mx-1 h-6" />
-              <Toggle
-                size="sm"
-                pressed={editor?.isActive('bold')}
-                onPressedChange={() => editor?.chain().focus().toggleBold().run()}
-              >
-                <BoldIcon className="h-4 w-4" />
-              </Toggle>
-              <Toggle
-                size="sm"
-                pressed={editor?.isActive('italic')}
-                onPressedChange={() => editor?.chain().focus().toggleItalic().run()}
-              >
-                <ItalicIcon className="h-4 w-4" />
-              </Toggle>
-              <Toggle
-                size="sm"
-                pressed={editor?.isActive('strike')}
-                onPressedChange={() => editor?.chain().focus().toggleStrike().run()}
-              >
-                <Strikethrough className="h-4 w-4" />
-              </Toggle>
-              <Toggle
-                size="sm"
-                pressed={editor?.isActive('code')}
-                onPressedChange={() => editor?.chain().focus().toggleCode().run()}
-              >
-                <CodeIcon className="h-4 w-4" />
-              </Toggle>
-              <Toggle
-                size="sm"
-                pressed={editor?.isActive('highlight')}
-                onPressedChange={() => editor?.chain().focus().toggleHighlight().run()}
-              >
-                <Highlighter className="h-4 w-4" />
-              </Toggle>
-              <Separator orientation="vertical" className="mx-1 h-6" />
-              <Toggle
-                size="sm"
-                pressed={editor?.isActive('bulletList')}
-                onPressedChange={() => editor?.chain().focus().toggleBulletList().run()}
-              >
-                <List className="h-4 w-4" />
-              </Toggle>
-              <Toggle
-                size="sm"
-                pressed={editor?.isActive('orderedList')}
-                onPressedChange={() => editor?.chain().focus().toggleOrderedList().run()}
-              >
-                <ListOrdered className="h-4 w-4" />
-              </Toggle>
-              <Toggle
-                size="sm"
-                pressed={editor?.isActive('taskList')}
-                onPressedChange={() => editor?.chain().focus().toggleTaskList().run()}
-              >
-                <CheckSquare className="h-4 w-4" />
-              </Toggle>
-              <Separator orientation="vertical" className="mx-1 h-6" />
-              <Toggle
-                size="sm"
-                pressed={editor?.isActive('link')}
-                onPressedChange={addLink}
-              >
-                <LinkIcon className="h-4 w-4" />
-              </Toggle>
-              <Toggle
-                size="sm"
-                pressed={false}
-                onPressedChange={addImage}
-              >
-                <ImageIcon className="h-4 w-4" />
-              </Toggle>
-            </div>
-            <EditorContent 
-              editor={editor} 
-              className="flex-1 select-text" 
-              onClick={(e) => e.stopPropagation()}
-            />
-          </>
-        ) : (
-          <div className="prose prose-sm dark:prose-invert max-w-none border-0 text-sm h-auto prose-img:max-w-full prose-img:h-auto prose-img:my-4 prose-img:rounded-lg select-text">
-            <div dangerouslySetInnerHTML={{ __html: task.description?.replace(/<!--metadata:.*?-->/, '') || '<div class="text-sm text-muted-foreground">No description added</div>' }} />
-          </div>
-        )}
       </div>
+      <div onClick={(e) => e.stopPropagation()} className="h-full">
+        <Editor task={task} />
+      </div>
+
     </div>
   )
 })

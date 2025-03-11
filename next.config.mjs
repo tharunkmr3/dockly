@@ -2,7 +2,7 @@ import crypto from 'crypto';
 
 /** @type {import('next').NextConfig} */
 const config = {
-  reactStrictMode: true,
+  reactStrictMode: false,
   output: 'export',  // Required for Tauri static exports
   images: {
     domains: ['images.unsplash.com', 'api.iconify.design'],
