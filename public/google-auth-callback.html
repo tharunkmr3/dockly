@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Google Authentication</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+      background-color: #f5f5f5;
+      color: #333;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+      padding: 20px;
+      text-align: center;
+    }
+    .container {
+      background-color: white;
+      border-radius: 8px;
+      padding: 30px;
+      box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+      max-width: 500px;
+    }
+    h1 {
+      margin-top: 0;
+      color: #333;
+    }
+    .success {
+      color: #4caf50;
+    }
+    .error {
+      color: #f44336;
+    }
+    .spinner {
+      border: 4px solid rgba(0, 0, 0, 0.1);
+      width: 36px;
+      height: 36px;
+      border-radius: 50%;
+      border-left-color: #09f;
+      animation: spin 1s linear infinite;
+      margin: 20px auto;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div id="loading">
+      <h1>Processing Authentication</h1>
+      <div class="spinner"></div>
+      <p>Please wait while we complete the authentication process...</p>
+    </div>
+    <div id="success" style="display: none;">
+      <h1 class="success">Authentication Successful</h1>
+      <p>You have successfully authenticated with Google.</p>
+      <p>You can close this window now.</p>
+    </div>
+    <div id="error" style="display: none;">
+      <h1 class="error">Authentication Failed</h1>
+      <p id="error-message">There was an error during authentication.</p>
+      <p>You can close this window now.</p>
+    </div>
+  </div>
+
+  <script>
+    // Parse URL parameters
+    const urlParams = new URLSearchParams(window.location.search);
+    const code = urlParams.get('code');
+    const error = urlParams.get('error');
+    
+    console.log('Code:', code ? 'Present' : 'Not present');
+    console.log('Error:', error || 'None');
+
+    // Function to show the appropriate message
+    function showMessage(type, message) {
+      document.getElementById('loading').style.display = 'none';
+      
+      if (type === 'success') {
+        document.getElementById('success').style.display = 'block';
+      } else {
+        document.getElementById('error').style.display = 'block';
+        if (message) {
+          document.getElementById('error-message').textContent = message;
+        }
+      }
+    }
+
+    // Process the authentication response
+    window.onload = function() {
+      if (error) {
+        console.log('Handling error case');
+        showMessage('error', `Authentication error: ${error}`);
+        
+        // Send message to opener window
+        if (window.opener) {
+          window.opener.postMessage({ 
+            type: 'google-auth-error', 
+            error: error 
+          }, window.location.origin);
+          
+          // Close the window after a short delay
+          setTimeout(() => window.close(), 2000);
+        }
+      } else if (code) {
+        console.log('Handling successful authentication');
+        showMessage('success');
+        
+        // Send message to opener window
+        if (window.opener) {
+          window.opener.postMessage({ 
+            type: 'google-auth-success', 
+            code: code 
+          }, window.location.origin);
+          
+          // Close the window after a short delay
+          setTimeout(() => window.close(), 2000);
+        }
+      } else {
+        console.log('No code or error, showing error message');
+        showMessage('error', 'Invalid authentication response');
+      }
+    };
+  </script>
+</body>
+</html> 

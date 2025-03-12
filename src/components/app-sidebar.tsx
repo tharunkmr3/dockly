@@ -14,7 +14,8 @@ import {
   Trash2,
   Settings2,
   RotateCw,
-  ChevronDown
+  ChevronDown,
+  Calendar
 } from "lucide-react"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import {
@@ -207,6 +208,7 @@ export function AppSidebar({
   const [editingName, setEditingName] = React.useState("");
   const [searchQuery, setSearchQuery] = React.useState("");
   const [isProjectsExpanded, setIsProjectsExpanded] = React.useState(true);
+  const [isToolsExpanded, setIsToolsExpanded] = React.useState(true);
   const editInputRef = React.useRef<HTMLInputElement>(null);
   const router = useRouter();
   const pathname = usePathname();
@@ -587,6 +589,77 @@ export function AppSidebar({
                   </SidebarMenuItem>
                 </ProjectDroppable>
               ))}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        {/* Tools Section */}
+        <SidebarGroup className="mt-4">
+          <div className="flex items-center justify-between mb-1 pl-3 pr-2">
+            <div 
+              className="flex items-center cursor-pointer" 
+              onClick={() => setIsToolsExpanded(!isToolsExpanded)}
+            >
+              <ChevronDown 
+                className={cn(
+                  "h-4 w-4 transition-transform duration-200",
+                  isToolsExpanded ? "transform rotate-0" : "transform -rotate-90"
+                )} 
+              />
+              <SidebarGroupLabel className={cn(
+                "transition-opacity duration-200 py-0",
+                shouldHide && "opacity-0"
+              )}>
+                Tools
+              </SidebarGroupLabel>
+            </div>
+          </div>
+          <SidebarGroupContent className={cn(
+            "transition-all duration-200",
+            !isToolsExpanded && "h-0 overflow-hidden"
+          )}>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  asChild
+                  className={cn(
+                    "flex items-center gap-2 px-3 cursor-pointer w-full rounded-lg transition-colors hover:bg-neutral-800 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-neutral-700",
+                    pathname === '/calendar' && "bg-neutral-800"
+                  )}
+                >
+                  <div
+                    onClick={() => {
+                      router.push('/calendar');
+                      if (isMobile) {
+                        setOpenMobile(false);
+                      }
+                    }}
+                    className={cn(
+                      "flex items-center gap-2 w-full",
+                      "transition-all duration-150 ease-in-out",
+                      "hover:bg-neutral-800/50 rounded-lg px-1 py-1.5",
+                      pathname === '/calendar' ? "bg-neutral-800 text-foreground" : "text-muted-foreground"
+                    )}
+                  >
+                    <div className={cn(
+                      "transition-transform duration-300",
+                      shouldHide && "transform translate-x-4"
+                    )}>
+                      <Calendar className={cn(
+                        "size-4",
+                        pathname === '/calendar' && "text-foreground"
+                      )} />
+                    </div>
+                    <span className={cn(
+                      "transition-opacity duration-200",
+                      shouldHide && "opacity-0",
+                      pathname === '/calendar' && "font-medium"
+                    )}>
+                      Calendar
+                    </span>
+                  </div>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

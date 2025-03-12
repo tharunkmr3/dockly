@@ -28,18 +28,20 @@
       ]
     },
     "baseUrl": ".",
-    "types": ["@tauri-apps/api"],
-    
+    "types": [
+      "@tauri-apps/api"
+    ],
     "forceConsistentCasingInFileNames": true
   },
   "include": [
-    "next-env.d.ts",
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",
-    "tailwind.config.js",
+    "next-env.d.ts",
+    "next.config.mjs",
     "postcss.config.js",
-    "next.config.mjs"
+    "tailwind.config.js",
+    "out/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

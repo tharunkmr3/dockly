@@ -105,7 +105,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
       setProjectsLoaded(true);
       
       // Check URL for project selection
-      const projectId = searchParams.get('project');
+      const projectId = searchParams?.get('project') || null;
       if (projectId && projects.some(p => p.id === projectId)) {
         setSelectedProjectId(projectId);
       } else if (projects.length > 0 && !selectedProjectId) {
@@ -252,7 +252,7 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
 
   // URL synchronization effect - only handle changes after initial load
   useEffect(() => {
-    const projectId = searchParams.get('project');
+    const projectId = searchParams?.get('project') || null;
     
     // Skip if we're still loading or no projects
     if (isLoading || projects.length === 0) return;
@@ -269,8 +269,8 @@ export function TaskProvider({ children }: { children: React.ReactNode }) {
 
   // Separate effect for task selection
   useEffect(() => {
-    const taskId = searchParams.get('task');
-    const projectId = searchParams.get('project');
+    const taskId = searchParams?.get('task') || null;
+    const projectId = searchParams?.get('project') || null;
 
     if (!projectId || !taskId) return;
 

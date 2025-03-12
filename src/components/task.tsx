@@ -369,8 +369,8 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
     console.log('[Task] Route changed:', { 
       taskId,
       pathname,
-      project: searchParams.get('project'),
-      task: searchParams.get('task')
+      project: searchParams?.get('project') || null,
+      task: searchParams?.get('task') || null
     });
   }, [pathname, searchParams, taskId]);
 
@@ -404,7 +404,7 @@ export const Task = React.memo(({ className, taskId, isSelected = false }: TaskP
       data-task-id={taskId}
       onClick={handleTaskClick}
     >
-      <div className="px-0">
+      <div className="px-0 flex flex-col gap-3">
       <input
         type="file"
         ref={fileInputRef}

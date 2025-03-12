@@ -4,14 +4,28 @@ globs:
 alwaysApply: false
 ---
 
-# Your rule content
+# Important Project Rules to Follow
 
-- Do not change existing styling or functionality
-- Reuse components if they already exist
-- Always use shadcn components for ui, if they are not available install
-- Use terminal to copy stuff if it exists instead of recreating
-- Write the most efficient code possible
-- Make reusuable if the file is becoming to large
-- Create test cases before writing code and cosinder those while coding
-- Keep all files related to specific component in the folder
-- Do not create duplicate code
+1. Code Quality & Efficiency
+	•	Write the most efficient and optimized code possible.
+	•	Reuse existing components instead of creating new ones.
+	•	Avoid duplicate code; ensure code is modular and maintainable.
+	•	Refactor large files into reusable components when necessary.
+	•	Use terminal commands to copy existing files or code instead of recreating them.
+
+2. UI & Styling Standards
+	•	Do not modify existing styling or functionality unless required.
+	•	Follow pixel-perfect precision when implementing UI based on attached reference images.
+	•	Always use ShadCN components for UI. If a required component is missing, install it.
+
+3. Project Structure & Organization
+	•	Keep related files together in a structured folder specific to each component.
+	•	Follow monorepo principles for API development, making them reusable across projects.
+
+4. Testing & Security
+	•	Write test cases before coding and use them as guidelines while implementing features.
+	•	Security is a top priority—ensure all code follows best security practices.
+
+5. Development Best Practices
+	•	Seek clarification before starting a feature if any details are unclear.
+	•	Do not create redundant features—always check for existing implementations.

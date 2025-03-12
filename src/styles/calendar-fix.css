@@ -1,0 +1,189 @@
+/* Calendar date visibility fixes */
+
+/* Force all date numbers to be visible */
+.fc .fc-daygrid-day-number {
+  color: #ffffff !important;
+  visibility: visible !important;
+  display: inline-block !important;
+  z-index: 100 !important;
+  position: relative !important;
+  background-color: rgba(0, 0, 0, 0.3) !important;
+  border-radius: 4px !important;
+  padding: 4px 8px !important;
+  font-weight: 600 !important;
+  font-size: 1rem !important;
+}
+
+/* Ensure day cells have proper positioning */
+.fc-daygrid-day-top {
+  display: flex !important;
+  justify-content: center !important;
+  padding-top: 5px !important;
+  position: relative !important;
+  z-index: 10 !important;
+}
+
+/* Make sure day cells have proper background and height */
+.fc-daygrid-day {
+  background-color: hsl(var(--background)) !important;
+  position: relative !important;
+  min-height: 80px !important;
+  height: auto !important;
+}
+
+/* Fix for daygrid container */
+.fc-daygrid-body {
+  height: auto !important;
+  min-height: 500px !important;
+}
+
+.fc-scrollgrid-sync-table {
+  height: auto !important;
+  min-height: 500px !important;
+}
+
+/* Fix for rows */
+.fc-daygrid-body table tbody tr {
+  height: 100px !important;
+}
+
+/* Fix for table structure */
+.fc-scrollgrid {
+  height: auto !important;
+}
+
+.fc-scrollgrid-section-body {
+  height: auto !important;
+}
+
+.fc-scrollgrid-section-body > td {
+  height: auto !important;
+}
+
+.fc-scrollgrid-section-body > td > div {
+  height: auto !important;
+  min-height: 500px !important;
+}
+
+/* Highlight today */
+.fc-day-today .fc-daygrid-day-number {
+  background-color: hsl(var(--accent)) !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+
+/* Fix for other month days */
+.fc-day-other .fc-daygrid-day-number {
+  opacity: 0.7 !important;
+}
+
+/* Apple Calendar specific fixes */
+
+/* Fix for date numbers in Apple style */
+.apple-calendar .fc .fc-daygrid-day-number {
+  color: hsl(var(--foreground)) !important;
+  visibility: visible !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  z-index: 5 !important;
+  position: relative !important;
+  width: 1.75rem !important;
+  height: 1.75rem !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  font-size: 0.875rem !important;
+  font-weight: 400 !important;
+}
+
+/* Fix for today's date */
+.apple-calendar .fc-day-today .fc-daygrid-day-number {
+  background-color: hsl(var(--primary)) !important;
+  color: hsl(var(--primary-foreground)) !important;
+  font-weight: 500 !important;
+}
+
+/* Fix for other month days */
+.apple-calendar .fc-day-other .fc-daygrid-day-number {
+  opacity: 0.5 !important;
+  color: hsl(var(--foreground)) !important;
+}
+
+/* Fix for day cells */
+.apple-calendar .fc-daygrid-day {
+  background-color: transparent !important;
+  position: relative !important;
+  min-height: 80px !important;
+  height: auto !important;
+}
+
+/* Fix for day cell tops */
+.apple-calendar .fc-daygrid-day-top {
+  display: flex !important;
+  justify-content: flex-start !important;
+  padding: 0.5rem !important;
+  position: relative !important;
+  z-index: 5 !important;
+}
+
+/* Fix for table structure */
+.apple-calendar .fc-scrollgrid {
+  border: none !important;
+  border-radius: 0.5rem !important;
+  overflow: hidden !important;
+}
+
+.apple-calendar .fc-scrollgrid-section-header > th {
+  border: none !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+  padding: 0.75rem 0 !important;
+}
+
+.apple-calendar .fc-scrollgrid-section-body > td {
+  border: none !important;
+}
+
+.apple-calendar .fc-scrollgrid-section-body > td > div {
+  height: auto !important;
+}
+
+/* Fix for events */
+.apple-calendar .fc-event {
+  border: none !important;
+  border-radius: 4px !important;
+  padding: 0 !important;
+  padding-left: 4px !important;
+  text-transform: capitalize;
+  margin: 1px 2px !important;
+  font-size: 0.75rem !important;
+}
+
+/* Fix for month title */
+.apple-calendar .fc-toolbar-title {
+  font-size: 1.5rem !important;
+  font-weight: 600 !important;
+  color: hsl(var(--foreground)) !important;
+}
+
+/* Fix for day names */
+.apple-calendar .fc-col-header-cell-cushion {
+  color: hsl(var(--foreground), 0.7) !important;
+  font-weight: 500 !important;
+  font-size: 0.8rem !important;
+  text-transform: uppercase !important;
+  padding: 0.75rem 0 !important;
+}
+
+/* Fix for time grid */
+.apple-calendar .fc-timegrid-slot-label-cushion {
+  color: hsl(var(--foreground), 0.7) !important;
+  font-size: 0.75rem !important;
+  font-weight: 500 !important;
+}
+
+/* Fix for list view */
+.apple-calendar .fc-list-day-text,
+.apple-calendar .fc-list-day-side-text {
+  color: hsl(var(--foreground)) !important;
+  font-weight: 600 !important;
+} 
