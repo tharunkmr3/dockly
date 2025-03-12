@@ -20,23 +20,28 @@ import {
   Gift, 
   Music, 
   Phone,
-  Pencil,
   Repeat,
   CalendarDays,
   Plus,
-  LogIn
+  LogIn,
+  Video,
+  Bell,
+  User,
+  CalendarCheck
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
+import { VisuallyHidden } from '@/components/ui/visually-hidden'
 import { format, addDays, addWeeks, addMonths, addYears, parseISO, isSameDay, startOfYear, endOfYear, eachMonthOfInterval, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday } from 'date-fns'
 import { DateSelectArg, EventClickArg, EventDropArg } from '@fullcalendar/core'
 import { EventContentArg } from '@fullcalendar/core'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { exchangeCodeForTokens, hasValidTokens, getAccessToken, clearTokens } from '@/lib/google-auth-client'
 import { fetchGoogleCalendarEvents, GoogleCalendarEvent } from '@/lib/services/google-calendar'
+import { Separator } from '@radix-ui/react-separator'
 
 // Define event type
 interface CalendarEvent {
@@ -76,6 +81,7 @@ interface CalendarEvent {
     displayName?: string;
     responseStatus?: string;
     optional?: boolean;
+    self?: boolean;
   }>;
   status?: string; // 'confirmed', 'tentative', 'cancelled'
   visibility?: string; // 'default', 'public', 'private', 'confidential'
@@ -1256,6 +1262,135 @@ export function Calendar() {
     );
   };
 
+  // Handle RSVP response
+  const handleRsvpResponse = async (response: 'accepted' | 'declined' | 'tentative') => {
+    if (!selectedEvent || !selectedEvent.attendees) return;
+    
+    // Find the current user in attendees (assuming the first attendee with self=true is the current user)
+    // In a real app, you would use the authenticated user's email
+    const currentUserEmail = selectedEvent.organizer?.self ? selectedEvent.organizer.email : undefined;
+    
+    // Update the attendees list with the new response status
+    const updatedAttendees = selectedEvent.attendees.map(attendee => {
+      if (attendee.email === currentUserEmail || attendee.self) {
+        return {
+          ...attendee,
+          responseStatus: response
+        };
+      }
+      return attendee;
+    });
+    
+    // If the current user is not in the attendees list, add them
+    if (!updatedAttendees.some(a => a.email === currentUserEmail)) {
+      updatedAttendees.push({
+        email: currentUserEmail || 'current-user@example.com',
+        responseStatus: response,
+        self: true
+      });
+    }
+    
+    // Update the selected event
+    const updatedEvent = {
+      ...selectedEvent,
+      attendees: updatedAttendees
+    };
+    
+    setSelectedEvent(updatedEvent);
+    
+    // If it's a local event, update it in the events array
+    if (!selectedEvent.source || selectedEvent.source !== 'google') {
+      const updatedEvents = events.map(event => 
+        event.id === selectedEvent.id ? updatedEvent : event
+      );
+      setEvents(updatedEvents);
+    } else {
+      // For Google events, make an API call to update the response
+      try {
+        // Show loading state
+        console.log(`Updating RSVP response to "${response}" for Google event ${selectedEvent.id}...`);
+        
+        // Get access token
+        const accessToken = await getAccessToken();
+        if (!accessToken) {
+          console.error('Failed to get access token');
+          return;
+        }
+        
+        // Extract the original Google event ID (remove the 'google-' prefix)
+        const googleEventId = selectedEvent.id.startsWith('google-') 
+          ? selectedEvent.id.substring(7) 
+          : selectedEvent.id;
+        
+        // Get the calendar ID (default to primary)
+        const calendarId = 'primary';
+        
+        // Make the API call to update the response
+        const response_url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(googleEventId)}/instances`;
+        
+        const responseData = await fetch(response_url, {
+          method: 'PATCH',
+          headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            attendees: updatedAttendees.map(attendee => ({
+              email: attendee.email,
+              responseStatus: attendee.responseStatus,
+              optional: attendee.optional
+            }))
+          })
+        });
+        
+        if (!responseData.ok) {
+          // If the PATCH request fails, try the alternative method
+          // Google Calendar API sometimes requires using a different endpoint for responding to events
+          const alternativeResponse = await respondToGoogleEvent(accessToken, googleEventId, response);
+          if (!alternativeResponse) {
+            throw new Error(`Failed to update response: ${responseData.statusText}`);
+          }
+        }
+        
+        console.log('RSVP response updated successfully');
+        
+        // Refresh Google events to get the updated data
+        fetchGoogleEvents();
+      } catch (error) {
+        console.error('Error updating RSVP response:', error);
+      }
+    }
+  };
+  
+  // Alternative method to respond to Google Calendar events
+  const respondToGoogleEvent = async (accessToken: string, eventId: string, responseStatus: 'accepted' | 'declined' | 'tentative') => {
+    try {
+      // This is an alternative endpoint that Google Calendar provides specifically for responding to events
+      const response_url = `https://www.googleapis.com/calendar/v3/events/${encodeURIComponent(eventId)}/respond`;
+      
+      const responseData = await fetch(response_url, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          responseStatus: responseStatus
+        })
+      });
+      
+      if (!responseData.ok) {
+        console.error(`Failed to respond to event: ${responseData.statusText}`);
+        return false;
+      }
+      
+      return true;
+    } catch (error) {
+      console.error('Error responding to Google event:', error);
+      return false;
+    }
+  };
+
   return (
     <div 
       ref={calendarWrapperRef}
@@ -2073,210 +2208,195 @@ export function Calendar() {
 
       {/* View Event Modal */}
       <Dialog open={isViewEventModalOpen} onOpenChange={setIsViewEventModalOpen}>
-        <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="text-xl font-semibold">{selectedEvent?.title}</DialogTitle>
-          </DialogHeader>
-          <div className="py-4">
-            {selectedEvent && (
-              <>
-                {/* Debug information - only visible during development */}
-                {process.env.NODE_ENV !== 'production' && (
-                  <div className="mb-4 p-2 bg-gray-100 rounded text-xs">
-                    <details>
-                      <summary className="cursor-pointer">Debug Info</summary>
-                      <div className="mt-2 overflow-auto">
-                        <p>ID: {selectedEvent.id}</p>
-                        <p>Source: {selectedEvent.source}</p>
-                        <p>Has Location: {selectedEvent.location ? 'Yes' : 'No'}</p>
-                        <p>Has Attendees: {selectedEvent.attendees && selectedEvent.attendees.length > 0 ? 'Yes' : 'No'}</p>
-                        <p>Has Conference Data: {selectedEvent.conferenceData && selectedEvent.conferenceData.entryPoints ? 'Yes' : 'No'}</p>
-                        <p>Has HTML Link: {selectedEvent.htmlLink ? 'Yes' : 'No'}</p>
-                      </div>
-                    </details>
-                  </div>
-                )}
-                
-                {/* Event Type with Icon */}
-                <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
-                  <span className="flex items-center justify-center w-6 h-6 rounded-full" 
-                    style={{ backgroundColor: selectedEvent.backgroundColor || '#3788d8' }}>
-                    {getIconComponent(selectedEvent.eventIcon || 'calendar')}
-                  </span>
-                  <span className="capitalize">{selectedEvent.eventType || 'General'} Event</span>
-                  
-                  {/* Source indicator */}
-                  {selectedEvent.source === 'google' && (
-                    <span className="ml-auto text-xs bg-red-100 text-red-800 px-2 py-0.5 rounded-full">
-                      Google Calendar
-                    </span>
-                  )}
-                </div>
-                
-                {/* Date and Time */}
-                <div className="mb-4">
-                  <h4 className="text-sm font-medium mb-1">When</h4>
-                  <p className="text-sm">
-                    {selectedEvent.allDay ? (
-                      <>
-                        {formatEventDate(selectedEvent.start).split('•')[0]}
-                        {!isSameDay(
-                          typeof selectedEvent.start === 'string' ? new Date(selectedEvent.start) : selectedEvent.start,
-                          typeof selectedEvent.end === 'string' ? new Date(selectedEvent.end) : selectedEvent.end
-                        ) && (
-                          <> - {formatEventDate(selectedEvent.end).split('•')[0]}</>
-                        )}
-                        <span className="ml-2 text-xs bg-muted px-2 py-0.5 rounded">All day</span>
-                      </>
-                    ) : (
-                      <>
-                        {formatEventDate(selectedEvent.start)} - {formatEventDate(selectedEvent.end).split('•')[1]}
-                      </>
-                    )}
-                  </p>
-                </div>
-                
-                {/* Location */}
-                {selectedEvent.location && (
-                  <div className="mb-4">
-                    <h4 className="text-sm font-medium mb-1">Location</h4>
-                    <p className="text-sm">
-                      {selectedEvent.location}
-                    </p>
-                  </div>
-                )}
-                
-                {/* Description */}
-                {selectedEvent.description && (
-                  <div className="mb-4">
-                    <h4 className="text-sm font-medium mb-1">Description</h4>
-                    <p className="text-sm whitespace-pre-wrap">{selectedEvent.description}</p>
-                  </div>
-                )}
-                
-                {/* Attendees */}
-                {selectedEvent.attendees && selectedEvent.attendees.length > 0 && (
-                  <div className="mb-4">
-                    <h4 className="text-sm font-medium mb-1">Attendees</h4>
-                    <div className="text-sm">
-                      {selectedEvent.attendees.map((attendee, index) => (
-                        <div key={index} className="flex items-center gap-2 mb-1">
-                          <span className="w-2 h-2 rounded-full" 
-                            style={{ 
-                              backgroundColor: 
-                                attendee.responseStatus === 'accepted' ? 'green' : 
-                                attendee.responseStatus === 'declined' ? 'red' : 
-                                attendee.responseStatus === 'tentative' ? 'orange' : 'gray'
-                            }}
-                          />
-                          <span>{attendee.displayName || attendee.email}</span>
-                          {attendee.optional && (
-                            <span className="text-xs text-gray-500">(Optional)</span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                
-                {/* Organizer */}
-                {selectedEvent.organizer && !selectedEvent.organizer.self && (
-                  <div className="mb-4">
-                    <h4 className="text-sm font-medium mb-1">Organizer</h4>
-                    <p className="text-sm">
-                      {selectedEvent.organizer.displayName || selectedEvent.organizer.email}
-                    </p>
-                  </div>
-                )}
-                
-                {/* Conference Data */}
-                {selectedEvent.conferenceData && selectedEvent.conferenceData.entryPoints && (
-                  <div className="mb-4">
-                    <h4 className="text-sm font-medium mb-1">Meeting</h4>
-                    <div className="text-sm">
-                      {selectedEvent.conferenceData.conferenceSolution?.name && (
-                        <p className="mb-1">{selectedEvent.conferenceData.conferenceSolution.name}</p>
-                      )}
-                      {selectedEvent.conferenceData.entryPoints.map((entry, index) => (
-                        <div key={index} className="mb-1">
-                          {entry.uri && (
-                            <a 
-                              href={entry.uri} 
-                              target="_blank" 
-                              rel="noopener noreferrer"
-                              className="text-blue-600 hover:underline"
-                            >
-                              {entry.label || (entry.entryPointType === 'video' ? 'Join video call' : 'Join meeting')}
-                            </a>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                
-                {/* Status */}
-                {selectedEvent.status && selectedEvent.status !== 'confirmed' && (
-                  <div className="mb-4">
-                    <h4 className="text-sm font-medium mb-1">Status</h4>
-                    <p className="text-sm capitalize">
-                      {selectedEvent.status}
-                    </p>
-                  </div>
-                )}
-                
-                {/* Google Calendar Link */}
-                {selectedEvent.htmlLink && (
-                  <div className="mb-4">
-                    <a 
-                      href={selectedEvent.htmlLink} 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className="text-sm text-blue-600 hover:underline flex items-center gap-1"
-                    >
-                      <CalendarIcon className="h-3 w-3" />
-                      View in Google Calendar
-                    </a>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-          <DialogFooter className="flex justify-between sm:justify-between">
-            <div>
+        <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto bg-black text-white p-0">
+          <VisuallyHidden>
+            <DialogTitle>{selectedEvent?.title || 'Event Details'}</DialogTitle>
+          </VisuallyHidden>
+          <div className="relative">
+            {/* Header with close button */}
+            <div className="absolute top-4 right-4 flex gap-2">
               {/* Only show delete button for local events */}
               {(!selectedEvent?.source || selectedEvent.source !== 'google') && (
-                <Button 
-                  variant="secondary" 
-                  size="sm"
+                <button 
                   onClick={handleDeleteEvent}
-                  className="mr-2"
+                  className="text-white bg-transparent hover:bg-gray-800 rounded-full p-2"
                 >
-                  <Trash2 className="h-4 w-4 mr-1" />
-                </Button>
+                  <Trash2 className="h-5 w-5" />
+                </button>
+              )}
+              
+            </div>
+              
+            {/* Main content */}
+            <div className="p-6">
+              {selectedEvent && (
+                <>
+                  {/* Title */}
+                  <h2 className="text-2xl font-semibold mb-0">{selectedEvent.title}</h2>
+                  
+                  {/* Date and Time */}
+                  <div className="mb-2">
+                    <div className="flex items-center gap-2 text-sm text-neutral-400">
+                      <CalendarDays className="size-4 text-blue-400" />
+                      <p>
+                        {selectedEvent.allDay ? (
+                          <>
+                            {formatEventDate(selectedEvent.start).split('•')[0]}
+                            {!isSameDay(
+                              typeof selectedEvent.start === 'string' ? new Date(selectedEvent.start) : selectedEvent.start,
+                              typeof selectedEvent.end === 'string' ? new Date(selectedEvent.end) : selectedEvent.end
+                            ) && (
+                              <> - {formatEventDate(selectedEvent.end).split('•')[0]}</>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            {formatEventDate(selectedEvent.start)} - {formatEventDate(selectedEvent.end).split('•')[1]}
+                          </>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <Separator orientation='horizontal' className='my-4 bg-neutral-800 h-[1px] '/>
+                  {/* Google Meet */}
+                  {selectedEvent.conferenceData && selectedEvent.conferenceData.entryPoints && (
+                    <div className="mb-6">
+                      <div className="flex gap-2">
+                      <div className=''><Video className='size-6'/></div>
+                        {selectedEvent.conferenceData.entryPoints.map((entry, index) => (
+                          entry.uri && entry.entryPointType === 'video' && (
+                            
+                            <div key={index} className="mb-2">
+                              <a 
+                                href={entry.uri} 
+                                target="_blank" 
+                                rel="noopener noreferrer"
+                                className="flex text-sm items-center gap-3 bg-blue-600 hover:bg-blue-500 text-white rounded-md py-1 px-3 w-fit"
+                              >
+                                <span>Join with Google Meet</span>
+                              </a>
+                              <p className="text-sm text-gray-400 mt-1">
+                                {entry.uri.replace('https://', '')}
+                              </p>
+                            </div>
+                          )
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* Attendees */}
+                  {selectedEvent.attendees && selectedEvent.attendees.length > 0 && (
+                    <div className="mb-6 flex gap-2">
+                        <div className='flex gap-2'><User className='size-5'/></div>
+
+                     
+                      <div className="text-sm text-gray-300">
+                      <h4 className="text-base font-medium mb-2">{selectedEvent.attendees.length} guests</h4>
+                        <p>{selectedEvent.attendees.filter(a => a.responseStatus === 'accepted').length} yes</p>
+                        {selectedEvent.attendees.map((attendee, index) => (
+                          <div key={index} className="flex items-center gap-2 mb-2 mt-2">
+                            <div className="w-8 h-8 rounded-full bg-gray-700 flex items-center justify-center text-white">
+                              {attendee.displayName ? attendee.displayName.charAt(0).toUpperCase() : attendee.email.charAt(0).toUpperCase()}
+                            </div>
+                            <div>
+                              <p className="text-white">{attendee.displayName || attendee.email}</p>
+                              {attendee.responseStatus === 'accepted' && (
+                                <p className="text-xs text-gray-400">Organiser</p>
+                              )}
+                            </div>
+                            {attendee.responseStatus === 'accepted' && (
+                              <div className="ml-auto">
+                                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                  <circle cx="8" cy="8" r="8" fill="#34A853"/>
+                                  <path d="M5 8L7 10L11 6" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+                                </svg>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* Notification */}
+                  <div className="mb-6">
+                    <div className="flex items-center gap-2 text-base">
+                      <Bell className='size-5'/>
+                      <p>30 minutes before</p>
+                    </div>
+                  </div>
+                  
+                  {/* Organizer */}
+                  {selectedEvent.organizer && (
+                    <div className="mb-6">
+                      <div className="flex items-center gap-2 text-base">
+                      <CalendarCheck className='size-5'/>
+                        <p>{selectedEvent.organizer.displayName || selectedEvent.organizer.email}</p>
+                      </div>
+                    </div>
+                  )}
+                  <Separator orientation='horizontal' className='my-2 bg-neutral-800 h-[1px] '/>
+                  {/* Going? Buttons */}
+                  <div className="mt-0">
+                    <h4 className="text-base mb-3">Going?</h4>
+                    <div className="flex gap-2">
+                      <button 
+                        className={`${
+                          selectedEvent?.attendees?.some(a => 
+                            (a.email === selectedEvent.organizer?.email || a.self) && 
+                            a.responseStatus === 'accepted'
+                          ) 
+                            ? 'bg-[#1a73e8]' 
+                            : 'bg-[#1a73e8] bg-opacity-80'
+                        } text-white rounded-md text-sm py-1 px-3 hover:bg-[#1a73e8]`}
+                        onClick={() => handleRsvpResponse('accepted')}
+                      >
+                        Yes
+                      </button>
+                      <button 
+                        className={`${
+                          selectedEvent?.attendees?.some(a => 
+                            (a.email === selectedEvent.organizer?.email || a.self) && 
+                            a.responseStatus === 'declined'
+                          ) 
+                            ? 'bg-gray-700' 
+                            : 'bg-gray-800'
+                        } text-white rounded-md text-sm py-1 px-3 hover:bg-gray-700`}
+                        onClick={() => handleRsvpResponse('declined')}
+                      >
+                        No
+                      </button>
+                      <button 
+                        className={`${
+                          selectedEvent?.attendees?.some(a => 
+                            (a.email === selectedEvent.organizer?.email || a.self) && 
+                            a.responseStatus === 'tentative'
+                          ) 
+                            ? 'bg-gray-700' 
+                            : 'bg-gray-800'
+                        } text-white rounded-md text-sm py-1 px-3 hover:bg-gray-700`}
+                        onClick={() => handleRsvpResponse('tentative')}
+                      >
+                        Maybe
+                      </button>
+                      {/* Only show edit button for local events */}
+                      {(!selectedEvent?.source || selectedEvent.source !== 'google') && (
+                        <button 
+                          onClick={openEditModal}
+                          className="bg-gray-800 text-white rounded-full p-2 hover:bg-gray-700 ml-auto"
+                        >
+                          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M10 5V10M10 10V15M10 10H15M10 10H5" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/>
+                          </svg>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </>
               )}
             </div>
-            <div className="flex gap-2">
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => setIsViewEventModalOpen(false)}
-                className="mr-2"
-              >
-                Close
-              </Button>
-              {/* Only show edit button for local events */}
-              {(!selectedEvent?.source || selectedEvent.source !== 'google') && (
-                <Button 
-                  size="sm" variant="secondary"
-                  onClick={openEditModal}
-                >
-                  <Pencil className="size-2 mr-1" />
-                  Edit
-                </Button>
-              )}
-            </div>
-          </DialogFooter>
+          </div>
         </DialogContent>
       </Dialog>
 
