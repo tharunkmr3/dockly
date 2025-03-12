@@ -5,6 +5,26 @@ export interface GoogleCalendarEvent {
   id: string;
   summary: string;
   description?: string;
+  location?: string;
+  htmlLink?: string;
+  created?: string;
+  updated?: string;
+  creator?: {
+    email?: string;
+    displayName?: string;
+    self?: boolean;
+  };
+  organizer?: {
+    email?: string;
+    displayName?: string;
+    self?: boolean;
+  };
+  attendees?: Array<{
+    email: string;
+    displayName?: string;
+    responseStatus?: string;
+    optional?: boolean;
+  }>;
   start: {
     dateTime?: string;
     date?: string;
@@ -16,6 +36,33 @@ export interface GoogleCalendarEvent {
     timeZone?: string;
   };
   colorId?: string;
+  status?: string;
+  transparency?: string; // "opaque" or "transparent"
+  visibility?: string; // "default", "public", "private", "confidential"
+  recurringEventId?: string;
+  recurrence?: string[];
+  reminders?: {
+    useDefault?: boolean;
+    overrides?: Array<{
+      method: string;
+      minutes: number;
+    }>;
+  };
+  conferenceData?: {
+    conferenceId?: string;
+    conferenceSolution?: {
+      key?: {
+        type?: string;
+      };
+      name?: string;
+      iconUri?: string;
+    };
+    entryPoints?: Array<{
+      entryPointType?: string;
+      uri?: string;
+      label?: string;
+    }>;
+  };
 }
 
 // Function to exchange authorization code for tokens
@@ -173,4 +220,4 @@ export async function deleteGoogleCalendarEvent(
     const errorData = await response.json();
     throw new Error(`Failed to delete Google Calendar event: ${errorData.error}`);
   }
-} 
+}

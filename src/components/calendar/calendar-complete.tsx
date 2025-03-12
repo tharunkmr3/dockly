@@ -58,6 +58,47 @@ interface CalendarEvent {
     count?: number | null;
   };
   source?: string;
+  // Additional Google Calendar fields
+  location?: string;
+  htmlLink?: string; // Link to the event in Google Calendar
+  creator?: {
+    email?: string;
+    displayName?: string;
+    self?: boolean;
+  };
+  organizer?: {
+    email?: string;
+    displayName?: string;
+    self?: boolean;
+  };
+  attendees?: Array<{
+    email: string;
+    displayName?: string;
+    responseStatus?: string;
+    optional?: boolean;
+  }>;
+  status?: string; // 'confirmed', 'tentative', 'cancelled'
+  visibility?: string; // 'default', 'public', 'private', 'confidential'
+  conferenceData?: {
+    conferenceId?: string;
+    conferenceSolution?: {
+      name?: string;
+      iconUri?: string;
+    };
+    entryPoints?: Array<{
+      entryPointType?: string;
+      uri?: string;
+      label?: string;
+    }>;
+  };
+  reminders?: {
+    useDefault?: boolean;
+    overrides?: Array<{
+      method: string;
+      minutes: number;
+    }>;
+  };
+  originalEvent?: GoogleCalendarEvent; // Store the original Google Calendar event
 }
 
 export function Calendar() {
@@ -267,7 +308,19 @@ export function Calendar() {
             eventType: type,
             eventIcon: icon,
             source: 'google',
-            allDay: event.start && !event.start.dateTime // If dateTime is missing, it's an all-day event
+            allDay: event.start && !event.start.dateTime, // If dateTime is missing, it's an all-day event
+            
+            // Additional Google Calendar fields
+            location: event.location,
+            htmlLink: event.htmlLink,
+            creator: event.creator,
+            organizer: event.organizer,
+            attendees: event.attendees,
+            status: event.status,
+            visibility: event.visibility,
+            conferenceData: event.conferenceData,
+            reminders: event.reminders,
+            originalEvent: event // Store the original event for reference
           } as CalendarEvent;
         } catch (error) {
           console.error('Error processing Google Calendar event:', error, event);
@@ -676,7 +729,13 @@ export function Calendar() {
         interval: 1,
         endDate: null,
         count: null
-      }
+      },
+      // Add additional fields for Google Calendar compatibility
+      location: newEvent.location,
+      attendees: newEvent.attendees,
+      visibility: newEvent.visibility,
+      reminders: newEvent.reminders,
+      status: 'confirmed'
     }
     
     let newEvents: CalendarEvent[] = [];
@@ -809,7 +868,13 @@ export function Calendar() {
             textColor: '#ffffff',
             eventType: type,
             eventIcon: icon,
-            recurrence: newEvent.recurrence
+            // Add additional fields for Google Calendar compatibility
+            location: newEvent.location !== undefined ? newEvent.location : event.location,
+            attendees: newEvent.attendees !== undefined ? newEvent.attendees : event.attendees,
+            visibility: newEvent.visibility !== undefined ? newEvent.visibility : event.visibility,
+            reminders: newEvent.reminders !== undefined ? newEvent.reminders : event.reminders,
+            recurrence: newEvent.recurrence,
+            status: 'confirmed'
           }
         }
         return event
@@ -1330,6 +1395,17 @@ export function Calendar() {
               />
             </div>
             
+            {/* Location Field */}
+            <div className="grid gap-2">
+              <Label htmlFor="location">Location</Label>
+              <Input
+                id="location"
+                placeholder="Event location"
+                value={newEvent.location || ''}
+                onChange={(e) => setNewEvent({...newEvent, location: e.target.value})}
+              />
+            </div>
+            
             {/* Date and Time Selection */}
             <div className="grid gap-2">
               <Label className="flex items-center gap-2">
@@ -1465,6 +1541,103 @@ export function Calendar() {
                 />
                 <Label htmlFor="allDay">All Day</Label>
               </div>
+            </div>
+            
+            {/* Attendees Section */}
+            <div className="grid gap-2">
+              <Label className="flex items-center gap-2">
+                <Users className="h-4 w-4" />
+                <span>Attendees</span>
+              </Label>
+              
+              {/* Display existing attendees */}
+              {newEvent.attendees && newEvent.attendees.length > 0 && (
+                <div className="mb-2">
+                  {newEvent.attendees.map((attendee, index) => (
+                    <div key={index} className="flex items-center gap-2 mb-1">
+                      <span>{attendee.email}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updatedAttendees = [...newEvent.attendees!];
+                          updatedAttendees.splice(index, 1);
+                          setNewEvent({...newEvent, attendees: updatedAttendees});
+                        }}
+                        className="text-red-500 hover:text-red-700"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              
+              {/* Add new attendee */}
+              <div className="flex gap-2">
+                <Input
+                  id="newAttendee"
+                  placeholder="Add attendee email"
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const input = e.currentTarget;
+                      const email = input.value.trim();
+                      
+                      if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                        const existingAttendees = newEvent.attendees || [];
+                        if (!existingAttendees.some(a => a.email === email)) {
+                          setNewEvent({
+                            ...newEvent, 
+                            attendees: [...existingAttendees, { email }]
+                          });
+                          input.value = '';
+                        }
+                      }
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  onClick={() => {
+                    const input = document.getElementById('newAttendee') as HTMLInputElement;
+                    const email = input.value.trim();
+                    
+                    if (email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                      const existingAttendees = newEvent.attendees || [];
+                      if (!existingAttendees.some(a => a.email === email)) {
+                        setNewEvent({
+                          ...newEvent, 
+                          attendees: [...existingAttendees, { email }]
+                        });
+                        input.value = '';
+                      }
+                    }
+                  }}
+                >
+                  <Plus className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
+            
+            {/* Visibility Options */}
+            <div className="grid gap-2">
+              <Label htmlFor="visibility">Visibility</Label>
+              <Select 
+                value={newEvent.visibility || 'default'} 
+                onValueChange={(value) => setNewEvent({...newEvent, visibility: value})}
+              >
+                <SelectTrigger id="visibility">
+                  <SelectValue placeholder="Select visibility" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="default">Default</SelectItem>
+                  <SelectItem value="public">Public</SelectItem>
+                  <SelectItem value="private">Private</SelectItem>
+                  <SelectItem value="confidential">Confidential</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             
             {/* Recurrence Options */}
@@ -1623,6 +1796,94 @@ export function Calendar() {
               )}
             </div>
             
+            {/* Reminders */}
+            <div className="grid gap-2">
+              <Label className="flex items-center gap-2">
+                <CalendarIcon className="h-4 w-4" />
+                <span>Reminders</span>
+              </Label>
+              
+              <div className="flex items-center space-x-2">
+                <input
+                  type="checkbox"
+                  id="useDefaultReminders"
+                  checked={newEvent.reminders?.useDefault || false}
+                  onChange={(e) => setNewEvent({
+                    ...newEvent, 
+                    reminders: {
+                      ...newEvent.reminders || {},
+                      useDefault: e.target.checked
+                    }
+                  })}
+                  className="rounded border-gray-300"
+                />
+                <Label htmlFor="useDefaultReminders">Use default reminders</Label>
+              </div>
+              
+              {!newEvent.reminders?.useDefault && (
+                <div className="flex gap-2 mt-2">
+                  <Input
+                    type="number"
+                    min="0"
+                    max="40320" // 4 weeks in minutes
+                    placeholder="Minutes before"
+                    className="w-24"
+                    id="reminderMinutes"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      const input = document.getElementById('reminderMinutes') as HTMLInputElement;
+                      const minutes = parseInt(input.value);
+                      
+                      if (!isNaN(minutes) && minutes >= 0) {
+                        const existingOverrides = newEvent.reminders?.overrides || [];
+                        setNewEvent({
+                          ...newEvent,
+                          reminders: {
+                            useDefault: false,
+                            overrides: [...existingOverrides, { method: 'popup', minutes }]
+                          }
+                        });
+                        input.value = '';
+                      }
+                    }}
+                  >
+                    Add Reminder
+                  </Button>
+                </div>
+              )}
+              
+              {/* Display existing reminders */}
+              {newEvent.reminders?.overrides && newEvent.reminders.overrides.length > 0 && (
+                <div className="mt-2">
+                  {newEvent.reminders.overrides.map((reminder, index) => (
+                    <div key={index} className="flex items-center gap-2 mb-1">
+                      <span>{reminder.minutes} minutes before</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const updatedOverrides = [...newEvent.reminders!.overrides!];
+                          updatedOverrides.splice(index, 1);
+                          setNewEvent({
+                            ...newEvent, 
+                            reminders: {
+                              ...newEvent.reminders!,
+                              overrides: updatedOverrides
+                            }
+                          });
+                        }}
+                        className="text-red-500 hover:text-red-700"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            
             <div className="grid grid-cols-2 gap-4">
               <div className="flex items-center space-x-2">
                 <Label htmlFor="color">Color</Label>
@@ -1745,7 +2006,7 @@ export function Calendar() {
 
       {/* View Event Modal */}
       <Dialog open={isViewEventModalOpen} onOpenChange={setIsViewEventModalOpen}>
-        <DialogContent className="sm:max-w-[500px]">
+        <DialogContent className="sm:max-w-[500px] max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-xl font-semibold">{selectedEvent?.title}</DialogTitle>
           </DialogHeader>
@@ -1759,6 +2020,13 @@ export function Calendar() {
                     {getIconComponent(selectedEvent.eventIcon || 'calendar')}
                   </span>
                   <span className="capitalize">{selectedEvent.eventType || 'General'} Event</span>
+                  
+                  {/* Source indicator */}
+                  {selectedEvent.source === 'google' && (
+                    <span className="ml-auto text-xs bg-red-100 text-red-800 px-2 py-0.5 rounded-full">
+                      Google Calendar
+                    </span>
+                  )}
                 </div>
                 
                 {/* Date and Time */}
@@ -1784,11 +2052,107 @@ export function Calendar() {
                   </p>
                 </div>
                 
+                {/* Location */}
+                {selectedEvent.location && (
+                  <div className="mb-4">
+                    <h4 className="text-sm font-medium mb-1">Location</h4>
+                    <p className="text-sm">
+                      {selectedEvent.location}
+                    </p>
+                  </div>
+                )}
+                
                 {/* Description */}
                 {selectedEvent.description && (
-                  <div>
+                  <div className="mb-4">
                     <h4 className="text-sm font-medium mb-1">Description</h4>
                     <p className="text-sm whitespace-pre-wrap">{selectedEvent.description}</p>
+                  </div>
+                )}
+                
+                {/* Attendees */}
+                {selectedEvent.attendees && selectedEvent.attendees.length > 0 && (
+                  <div className="mb-4">
+                    <h4 className="text-sm font-medium mb-1">Attendees</h4>
+                    <div className="text-sm">
+                      {selectedEvent.attendees.map((attendee, index) => (
+                        <div key={index} className="flex items-center gap-2 mb-1">
+                          <span className="w-2 h-2 rounded-full" 
+                            style={{ 
+                              backgroundColor: 
+                                attendee.responseStatus === 'accepted' ? 'green' : 
+                                attendee.responseStatus === 'declined' ? 'red' : 
+                                attendee.responseStatus === 'tentative' ? 'orange' : 'gray'
+                            }}
+                          />
+                          <span>{attendee.displayName || attendee.email}</span>
+                          {attendee.optional && (
+                            <span className="text-xs text-gray-500">(Optional)</span>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                
+                {/* Organizer */}
+                {selectedEvent.organizer && !selectedEvent.organizer.self && (
+                  <div className="mb-4">
+                    <h4 className="text-sm font-medium mb-1">Organizer</h4>
+                    <p className="text-sm">
+                      {selectedEvent.organizer.displayName || selectedEvent.organizer.email}
+                    </p>
+                  </div>
+                )}
+                
+                {/* Conference Data */}
+                {selectedEvent.conferenceData && selectedEvent.conferenceData.entryPoints && (
+                  <div className="mb-4">
+                    <h4 className="text-sm font-medium mb-1">Meeting</h4>
+                    <div className="text-sm">
+                      {selectedEvent.conferenceData.conferenceSolution?.name && (
+                        <p className="mb-1">{selectedEvent.conferenceData.conferenceSolution.name}</p>
+                      )}
+                      {selectedEvent.conferenceData.entryPoints.map((entry, index) => (
+                        <div key={index} className="mb-1">
+                          {entry.uri && (
+                            <a 
+                              href={entry.uri} 
+                              target="_blank" 
+                              rel="noopener noreferrer"
+                              className="text-blue-600 hover:underline"
+                            >
+                              {entry.label || (entry.entryPointType === 'video' ? 'Join video call' : 'Join meeting')}
+                            </a>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                
+                {/* Status */}
+                {selectedEvent.status && selectedEvent.status !== 'confirmed' && (
+                  <div className="mb-4">
+                    <h4 className="text-sm font-medium mb-1">Status</h4>
+                    <p className="text-sm capitalize">
+                      {selectedEvent.status}
+                    </p>
+                  </div>
+                )}
+                
+                {/* Google Calendar Link */}
+                {selectedEvent.htmlLink && (
+                  <div className="mb-4">
+                    <a 
+                      href={selectedEvent.htmlLink} 
+                      target="_blank" 
+                      rel="noopener noreferrer"
+                      className="text-sm text-blue-600 hover:underline flex items-center gap-1"
+                    >
+                      <CalendarIcon className="h-3 w-3" />
+                      View in Google Calendar
+                    </a>
                   </div>
                 )}
               </>
@@ -1796,14 +2160,17 @@ export function Calendar() {
           </div>
           <DialogFooter className="flex justify-between sm:justify-between">
             <div>
-              <Button 
-                variant="secondary" 
-                size="sm"
-                onClick={handleDeleteEvent}
-                className="mr-2"
-              >
-                <Trash2 className="h-4 w-4 mr-1" />
-              </Button>
+              {/* Only show delete button for local events */}
+              {(!selectedEvent?.source || selectedEvent.source !== 'google') && (
+                <Button 
+                  variant="secondary" 
+                  size="sm"
+                  onClick={handleDeleteEvent}
+                  className="mr-2"
+                >
+                  <Trash2 className="h-4 w-4 mr-1" />
+                </Button>
+              )}
             </div>
             <div className="flex gap-2">
               <Button 
@@ -1814,13 +2181,16 @@ export function Calendar() {
               >
                 Close
               </Button>
-              <Button 
-                size="sm" variant="secondary"
-                onClick={openEditModal}
-              >
-                <Pencil className="size-2 mr-1" />
-                Edit
-              </Button>
+              {/* Only show edit button for local events */}
+              {(!selectedEvent?.source || selectedEvent.source !== 'google') && (
+                <Button 
+                  size="sm" variant="secondary"
+                  onClick={openEditModal}
+                >
+                  <Pencil className="size-2 mr-1" />
+                  Edit
+                </Button>
+              )}
             </div>
           </DialogFooter>
         </DialogContent>
