@@ -227,9 +227,9 @@ export function Calendar() {
       console.log(`Fetched ${googleCalendarEvents.length} Google Calendar events`);
       
       // Check for any events with unusual formats
-      const allDayEvents = googleCalendarEvents.filter(event => !event.start.dateTime && event.start.date);
-      const regularEvents = googleCalendarEvents.filter(event => event.start.dateTime);
-      const problematicEvents = googleCalendarEvents.filter(event => !event.start.dateTime && !event.start.date);
+      const allDayEvents = googleCalendarEvents.filter(event => event.start && !event.start.dateTime && event.start.date);
+      const regularEvents = googleCalendarEvents.filter(event => event.start && event.start.dateTime);
+      const problematicEvents = googleCalendarEvents.filter(event => !event.start || (!event.start.dateTime && !event.start.date));
       
       console.log(`Event types breakdown: ${regularEvents.length} regular events, ${allDayEvents.length} all-day events, ${problematicEvents.length} problematic events`);
       
@@ -240,8 +240,14 @@ export function Calendar() {
       // Convert Google Calendar events to our format
       const convertedEvents = googleCalendarEvents.map((event: GoogleCalendarEvent) => {
         try {
+          // Skip events with missing start/end data
+          if (!event.start || !event.end) {
+            console.warn('Skipping event with missing start/end data:', event);
+            return null;
+          }
+          
           // Detect event type based on title and description
-          const { type, icon, color } = detectEventType(event.summary, event.description);
+          const { type, icon, color } = detectEventType(event.summary || '', event.description || '');
           
           // Handle different date formats (all-day events use 'date' instead of 'dateTime')
           const startDate = event.start.dateTime ? new Date(event.start.dateTime) : 
@@ -261,17 +267,24 @@ export function Calendar() {
             eventType: type,
             eventIcon: icon,
             source: 'google',
-            allDay: !event.start.dateTime // If dateTime is missing, it's an all-day event
+            allDay: event.start && !event.start.dateTime // If dateTime is missing, it's an all-day event
           } as CalendarEvent;
         } catch (error) {
           console.error('Error processing Google Calendar event:', error, event);
           // Return a minimal valid event to prevent the entire map operation from failing
           return {
-            id: `google-${event.id || Date.now()}`,
-            title: event.summary || 'Untitled Event',
+            id: `google-${event?.id || Date.now()}`,
+            title: event?.summary || 'Untitled Event',
             start: new Date(),
             end: new Date(),
-            source: 'google'
+            description: '',
+            backgroundColor: '#808080',
+            borderColor: '#808080',
+            textColor: '#ffffff',
+            eventType: 'other',
+            eventIcon: 'calendar',
+            source: 'google',
+            allDay: false
           } as CalendarEvent;
         }
       }).filter(event => event !== null); // Filter out any null events
