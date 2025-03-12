@@ -506,10 +506,60 @@ export function Calendar() {
 
   // Handle event click (for viewing/editing events)
   const handleEventClick = (clickInfo: EventClickArg) => {
-    const event = events.find(e => e.id === clickInfo.event.id)
+    console.log('Event clicked:', clickInfo.event);
+    console.log('Event ID:', clickInfo.event.id);
+    console.log('Event source:', clickInfo.event.extendedProps.source);
+    
+    const eventId = clickInfo.event.id;
+    
+    // Check if the event is in the local events array
+    let event = events.find(e => e.id === eventId);
+    console.log('Found in local events:', !!event);
+    
+    // If not found in local events, check in Google events
+    if (!event) {
+      // For Google events, the ID format is 'google-{originalId}'
+      if (eventId.startsWith('google-')) {
+        event = googleEvents.find(e => e.id === eventId);
+      } else {
+        // Try with the 'google-' prefix in case the ID format changed
+        event = googleEvents.find(e => e.id === `google-${eventId}`);
+      }
+      console.log('Found in Google events:', !!event);
+    }
+    
     if (event) {
-      setSelectedEvent(event)
-      setIsViewEventModalOpen(true)
+      console.log('Selected event:', event);
+      setSelectedEvent(event);
+      setIsViewEventModalOpen(true);
+    } else {
+      console.warn(`Event with ID ${eventId} not found in either local or Google events`);
+      
+      // As a fallback, create a minimal event from the FullCalendar event
+      const fallbackEvent: CalendarEvent = {
+        id: eventId,
+        title: clickInfo.event.title,
+        start: clickInfo.event.start || new Date(),
+        end: clickInfo.event.end || clickInfo.event.start || new Date(),
+        allDay: clickInfo.event.allDay,
+        description: clickInfo.event.extendedProps.description,
+        backgroundColor: clickInfo.event.backgroundColor || '#3788d8',
+        borderColor: clickInfo.event.borderColor || '#3788d8',
+        textColor: clickInfo.event.textColor || '#ffffff',
+        eventType: clickInfo.event.extendedProps.eventType || 'general',
+        eventIcon: clickInfo.event.extendedProps.eventIcon || 'calendar',
+        source: clickInfo.event.extendedProps.source,
+        location: clickInfo.event.extendedProps.location,
+        htmlLink: clickInfo.event.extendedProps.htmlLink,
+        attendees: clickInfo.event.extendedProps.attendees,
+        organizer: clickInfo.event.extendedProps.organizer,
+        conferenceData: clickInfo.event.extendedProps.conferenceData,
+        status: clickInfo.event.extendedProps.status
+      };
+      
+      console.log('Created fallback event:', fallbackEvent);
+      setSelectedEvent(fallbackEvent);
+      setIsViewEventModalOpen(true);
     }
   }
 
@@ -1327,7 +1377,24 @@ export function Calendar() {
               minute: '2-digit',
               meridiem: 'short'
             }}
-            events={filteredEvents}
+            events={filteredEvents.map(event => ({
+              ...event,
+              extendedProps: {
+                description: event.description,
+                eventType: event.eventType,
+                eventIcon: event.eventIcon,
+                source: event.source,
+                location: event.location,
+                htmlLink: event.htmlLink,
+                attendees: event.attendees,
+                organizer: event.organizer,
+                conferenceData: event.conferenceData,
+                status: event.status,
+                visibility: event.visibility,
+                reminders: event.reminders,
+                originalEvent: event.originalEvent
+              }
+            }))}
             select={handleDateSelect}
             eventClick={handleEventClick}
             eventDrop={handleEventDrop}
@@ -2013,6 +2080,23 @@ export function Calendar() {
           <div className="py-4">
             {selectedEvent && (
               <>
+                {/* Debug information - only visible during development */}
+                {process.env.NODE_ENV !== 'production' && (
+                  <div className="mb-4 p-2 bg-gray-100 rounded text-xs">
+                    <details>
+                      <summary className="cursor-pointer">Debug Info</summary>
+                      <div className="mt-2 overflow-auto">
+                        <p>ID: {selectedEvent.id}</p>
+                        <p>Source: {selectedEvent.source}</p>
+                        <p>Has Location: {selectedEvent.location ? 'Yes' : 'No'}</p>
+                        <p>Has Attendees: {selectedEvent.attendees && selectedEvent.attendees.length > 0 ? 'Yes' : 'No'}</p>
+                        <p>Has Conference Data: {selectedEvent.conferenceData && selectedEvent.conferenceData.entryPoints ? 'Yes' : 'No'}</p>
+                        <p>Has HTML Link: {selectedEvent.htmlLink ? 'Yes' : 'No'}</p>
+                      </div>
+                    </details>
+                  </div>
+                )}
+                
                 {/* Event Type with Icon */}
                 <div className="flex items-center gap-2 mb-4 text-sm text-muted-foreground">
                   <span className="flex items-center justify-center w-6 h-6 rounded-full" 
