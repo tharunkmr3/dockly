@@ -1322,37 +1322,14 @@ export function Calendar() {
           ? selectedEvent.id.substring(7) 
           : selectedEvent.id;
         
-        // Get the calendar ID (default to primary)
-        const calendarId = 'primary';
+        // Try the direct respond method first (simpler and more reliable)
+        const success = await respondToGoogleEvent(accessToken, googleEventId, response);
         
-        // Make the API call to update the response
-        const response_url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(googleEventId)}/instances`;
-        
-        const responseData = await fetch(response_url, {
-          method: 'PATCH',
-          headers: {
-            'Authorization': `Bearer ${accessToken}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            attendees: updatedAttendees.map(attendee => ({
-              email: attendee.email,
-              responseStatus: attendee.responseStatus,
-              optional: attendee.optional
-            }))
-          })
-        });
-        
-        if (!responseData.ok) {
-          // If the PATCH request fails, try the alternative method
-          // Google Calendar API sometimes requires using a different endpoint for responding to events
-          const alternativeResponse = await respondToGoogleEvent(accessToken, googleEventId, response);
-          if (!alternativeResponse) {
-            throw new Error(`Failed to update response: ${responseData.statusText}`);
-          }
+        if (success) {
+          console.log('RSVP response updated successfully');
+        } else {
+          console.error('Failed to update RSVP response');
         }
-        
-        console.log('RSVP response updated successfully');
         
         // Refresh Google events to get the updated data
         fetchGoogleEvents();
@@ -1362,31 +1339,108 @@ export function Calendar() {
     }
   };
   
-  // Alternative method to respond to Google Calendar events
+  // Method to respond to Google Calendar events
   const respondToGoogleEvent = async (accessToken: string, eventId: string, responseStatus: 'accepted' | 'declined' | 'tentative') => {
     try {
-      // This is an alternative endpoint that Google Calendar provides specifically for responding to events
+      // This endpoint is specifically for responding to events
       const response_url = `https://www.googleapis.com/calendar/v3/events/${encodeURIComponent(eventId)}/respond`;
       
+      // In a production app, you would typically use a server-side proxy to handle CORS
+      // For this demo, we'll use the client-side approach with proper headers
       const responseData = await fetch(response_url, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${accessToken}`,
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
         },
         body: JSON.stringify({
           responseStatus: responseStatus
-        })
+        }),
+        mode: 'cors', // Explicitly set CORS mode
+        credentials: 'same-origin'
       });
       
       if (!responseData.ok) {
         console.error(`Failed to respond to event: ${responseData.statusText}`);
-        return false;
+        
+        // Try an alternative approach - updating the event directly
+        return await updateGoogleEventAttendee(accessToken, eventId, responseStatus);
       }
       
       return true;
     } catch (error) {
       console.error('Error responding to Google event:', error);
+      return false;
+    }
+  };
+  
+  // Alternative method to update an attendee's response status
+  const updateGoogleEventAttendee = async (accessToken: string, eventId: string, responseStatus: 'accepted' | 'declined' | 'tentative') => {
+    try {
+      // Get the current user's email
+      const userEmail = selectedEvent?.organizer?.email || 'current-user@example.com';
+      
+      // Get the calendar ID (default to primary)
+      const calendarId = 'primary';
+      
+      // This endpoint is for updating an event
+      const update_url = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`;
+      
+      // First, get the current event to avoid overwriting other fields
+      const getResponse = await fetch(update_url, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          'Accept': 'application/json'
+        },
+        mode: 'cors',
+        credentials: 'same-origin'
+      });
+      
+      if (!getResponse.ok) {
+        console.error(`Failed to get event: ${getResponse.statusText}`);
+        return false;
+      }
+      
+      const eventData = await getResponse.json();
+      
+      // Update the attendee's response status
+      const updatedAttendees = eventData.attendees ? [...eventData.attendees] : [];
+      const attendeeIndex = updatedAttendees.findIndex(a => a.email === userEmail);
+      
+      if (attendeeIndex >= 0) {
+        updatedAttendees[attendeeIndex].responseStatus = responseStatus;
+      } else {
+        updatedAttendees.push({
+          email: userEmail,
+          responseStatus: responseStatus
+        });
+      }
+      
+      // Update the event
+      const updateResponse = await fetch(update_url, {
+        method: 'PATCH',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+          attendees: updatedAttendees
+        }),
+        mode: 'cors',
+        credentials: 'same-origin'
+      });
+      
+      if (!updateResponse.ok) {
+        console.error(`Failed to update event: ${updateResponse.statusText}`);
+        return false;
+      }
+      
+      return true;
+    } catch (error) {
+      console.error('Error updating Google event attendee:', error);
       return false;
     }
   };
@@ -2338,7 +2392,7 @@ export function Calendar() {
                   )}
                   <Separator orientation='horizontal' className='my-2 bg-neutral-800 h-[1px] '/>
                   {/* Going? Buttons */}
-                  <div className="mt-0">
+                  <div className="mt-0 flex gap-2">
                     <h4 className="text-base mb-3">Going?</h4>
                     <div className="flex gap-2">
                       <button 
